@@ -1,0 +1,17 @@
+[edition]
+title = "The Morning Edition"
+reader = "Tanen"
+timezone = "America/Los_Angeles"
+lookback_hours = 30
+max_stories = 24
+max_per_section = 6
+keep_editions = 7
+[curation.keywords]
+"vituity" = 6
+"swell" = 3
+[[section]]
+name = "Local"
+feeds = [ { name = "Fixture RSS", url = "file:///home/claude/daily-news/tests/fixtures/rss.xml" }, { name = "Broken", url = "file:///home/claude/daily-news/tests/fixtures/broken.xml" } ]
+[[section]]
+name = "Maker & Tech"
+feeds = [ { name = "Google News", url = "file:///home/claude/daily-news/tests/fixtures/gnews.xml" }, { name = "Atom", url = "file:///home/claude/daily-news/tests/fixtures/atom.xml" } ]

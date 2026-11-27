@@ -1,0 +1,10 @@
+{
+  "name": "daily-news",
+  "version": "1.0.0",
+  "title": "Daily News",
+  "description": "Your curated morning edition, downloaded as an EPUB.",
+  "author": "Tanen St. Clair-Brown",
+  "mount": "files",
+  "files": ["manifest.json", "device.json", "plugin.js", "config.json", "README.md"],
+  "compatibility": { "firmware_family": ["crosspoint"] }
+}

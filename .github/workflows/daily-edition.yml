@@ -1,0 +1,53 @@
+name: Daily edition
+
+on:
+  schedule:
+    - cron: "17 13 * * *"   # 5:17 am PST / 6:17 am PDT (GitHub may run it a bit late)
+  workflow_dispatch: {}      # "Run workflow" button for an edition on demand
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: daily-edition
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Work out the public URL
+        run: |
+          owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "SITE_URL=https://${owner}.github.io/${{ github.event.repository.name }}" >> "$GITHUB_ENV"
+
+      - name: Build today's edition
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python newsroom/build_edition.py --profile newsroom/profile.toml --out site
+
+      - name: Keep past editions in the repo
+        run: |
+          git config user.name "daily-news-bot"
+          git config user.email "daily-news-bot@users.noreply.github.com"
+          git add site
+          git commit -m "Edition $(TZ=America/Los_Angeles date +%F)" || echo "nothing to commit"
+          git push
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,24 @@
+{
+  "title": "Daily News",
+  "description": "Your curated morning edition, downloaded as an EPUB.",
+  "author": "Tanen St. Clair-Brown",
+  "version": "1.0.0",
+  "config": { "file": "config.json" },
+  "browse": {
+    "format": "json",
+    "url": "{cfg.feed_url}/editions.json",
+    "items": "editions",
+    "fields": {
+      "title": "title",
+      "author": "blurb",
+      "id": "id",
+      "url": "url"
+    },
+    "page_size": 8
+  },
+  "download": {
+    "url": "{url}",
+    "dest_dir": "/News",
+    "filename": "{id}.epub"
+  }
+}

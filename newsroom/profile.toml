@@ -1,0 +1,72 @@
+# Daily News profile - edit freely. Everything here shapes your edition.
+
+[edition]
+title = "The Morning Edition"
+reader = "Tanen"
+timezone = "America/Los_Angeles"
+lookback_hours = 30          # ignore stories older than this
+max_stories = 24             # total stories in the edition
+max_per_section = 6
+keep_editions = 7            # how many past editions stay downloadable
+
+[curation]
+# With ANTHROPIC_API_KEY set, Claude picks and summarizes stories using the
+# interests below. Without it, stories are ranked by keyword matches instead.
+model = "claude-sonnet-5-5"
+interests = """
+National: the day's most important U.S. news from NPR.
+Lives in Felton / Santa Cruz County: local news, storms, roads (Hwy 9, Hwy 17),
+fire and flood risk, the San Lorenzo Valley, big surf and coastal conditions.
+Maker: Raspberry Pi, e-ink displays, ESP32, Xteink / CrossPoint e-readers,
+solar and off-grid electronics.
+Skip medical and health-care news, celebrity gossip, sports scores, and
+crypto price chatter.
+"""
+
+# Keyword fallback weights (used when there is no API key, and as a tiebreak).
+[curation.keywords]
+"felton" = 6
+"san lorenzo valley" = 6
+"santa cruz" = 3
+"highway 17" = 3
+"swell" = 3
+"raspberry pi" = 4
+"e-ink" = 4
+"e-paper" = 4
+"esp32" = 3
+"xteink" = 6
+"crosspoint" = 5
+
+# Sections appear in this order. Each feed belongs to one section.
+[[section]]
+name = "National"
+feeds = [
+  { name = "NPR", url = "https://feeds.npr.org/1003/rss.xml" },
+]
+
+[[section]]
+name = "Santa Cruz County"
+feeds = [
+  { name = "Lookout Santa Cruz", url = "https://www.lookout.co/rss" },
+  { name = "Google News", url = "https://news.google.com/rss/search?q=%22Santa+Cruz+County%22+when:2d&hl=en-US&gl=US&ceid=US:en" },
+  { name = "Google News", url = "https://news.google.com/rss/search?q=Felton+OR+%22San+Lorenzo+Valley%22+when:7d&hl=en-US&gl=US&ceid=US:en" },
+]
+
+[[section]]
+name = "Maker & Tech"
+feeds = [
+  { name = "Raspberry Pi", url = "https://www.raspberrypi.com/news/feed/" },
+  { name = "Hackaday", url = "https://hackaday.com/blog/feed/" },
+  { name = "CNX Software", url = "https://www.cnx-software.com/feed/" },
+  { name = "Google News", url = "https://news.google.com/rss/search?q=Xteink+OR+%22CrossPoint+Reader%22+when:14d&hl=en-US&gl=US&ceid=US:en" },
+]
+
+# Conditions box on the front page. Remove a block to drop it.
+[conditions.weather]
+label = "Felton"
+lat = 37.051
+lon = -122.073
+
+[conditions.buoy]
+label = "Monterey Bay buoy"
+station = "46042"
