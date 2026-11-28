@@ -168,7 +168,9 @@ def curate_github_models(profile, stories, token) -> dict:
                        "temperature": 0.2, "max_tokens": 3500,
                        "response_format": {"type": "json_object"}}).encode()
     req = urllib.request.Request("https://models.github.ai/inference/chat/completions", data=body, headers={
-        "Authorization": f"Bearer {token}", "Content-Type": "application/json", "Accept": "application/json"})
+        "Authorization": f"Bearer {token}", "Content-Type": "application/json",
+        "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "morning-edition/1.0"}, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=180) as r:
             raw = r.read()
