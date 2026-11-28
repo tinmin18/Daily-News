@@ -171,7 +171,12 @@ def curate_github_models(profile, stories, token) -> dict:
         "Authorization": f"Bearer {token}", "Content-Type": "application/json", "Accept": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=180) as r:
-            resp = json.loads(r.read())
+            raw = r.read()
+            try:
+                resp = json.loads(raw)
+            except ValueError:
+                log(f"  github models HTTP {r.status} {r.headers.get('content-type')}: {raw[:300]!r}")
+                raise
     except urllib.error.HTTPError as exc:
         raise RuntimeError(f"HTTP {exc.code}: {exc.read()[:300]!r}") from None
     content = resp["choices"][0]["message"].get("content") or ""
