@@ -1,0 +1,58 @@
+"""Offline end-to-end test of build_paper.py with canned responses."""
+import datetime as dt, email.utils, json, math, pathlib, sys
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "newsroom"))
+import build_paper as bp
+
+now = dt.datetime.now(dt.timezone.utc)
+def rss(prefix, n):
+    items = "".join(f"<item><title>{prefix} story {i}: something happened in a way that makes a headline</title>"
+                    f"<link>https://example.org/{prefix}/{i}</link><description>{prefix} summary {i}. "
+                    "This is the first sentence of the feed summary. Here is a second sentence with more detail about it. "
+                    "And a third one that should get trimmed away.</description>"
+                    f"<pubDate>{email.utils.format_datetime(now - dt.timedelta(hours=i))}</pubDate></item>" for i in range(n))
+    return f'<?xml version="1.0"?><rss version="2.0"><channel><title>x</title>{items}</channel></rss>'.encode()
+
+buoy_txt = ("#YY  MM DD hh mm WDIR WSPD GST  WVHT   DPD   APD MWD   PRES  ATMP  WTMP\n"
+            "#yr  mo dy hr mn degT m/s  m/s     m   sec   sec degT   hPa  degC  degC\n"
+            "2026 11 27 16 40 300  6.0  8.0   2.5    14   9.1 290 1018.1  13.2  14.1\n").encode()
+def fake(url, accept="*/*"):
+    if "weather.gov/points" in url:
+        return json.dumps({"properties": {"forecast": "https://api.weather.gov/gridpoints/MTR/1,1/forecast"}}).encode()
+    if "gridpoints" in url:
+        return json.dumps({"properties": {"periods": [
+            {"number": 1, "isDaytime": False, "temperature": 42, "shortForecast": "Patchy Fog"},
+            {"number": 2, "isDaytime": True, "temperature": 63, "shortForecast": "Mostly Sunny"},
+            {"number": 3, "isDaytime": False, "temperature": 44, "shortForecast": "Mostly Clear"}]}}).encode()
+    if "ndbc" in url:
+        return buoy_txt
+    if "tidesandcurrents" in url:
+        return json.dumps({"predictions": [{"t": "2026-11-27 02:14", "v": "1.9", "type": "L"},
+            {"t": "2026-11-27 08:31", "v": "5.6", "type": "H"}, {"t": "2026-11-27 15:22", "v": "-0.3", "type": "L"},
+            {"t": "2026-11-27 21:47", "v": "3.9", "type": "H"}]}).encode()
+    if "yahoo" in url:
+        if "IXIC" in url: raise OSError("simulated yahoo failure")
+        c = [5900 + 40 * math.sin(i / 3) + i * 5 for i in range(21)]
+        return json.dumps({"chart": {"result": [{"indicators": {"quote": [{"close": c}]}}]}}).encode()
+    if "stooq" in url:
+        rows = "\n".join(f"2026-11-{i:02d},1,1,1,{19000 + i * 30},0" for i in range(1, 25))
+        return ("Date,Open,High,Low,Close,Volume\n" + rows).encode()
+    if "npr.org/1003" in url: return rss("National", 20)
+    if "npr.org/1004" in url: return rss("World", 8)
+    if "lookout" in url or "Santa+Cruz" in url or "Felton" in url: return rss("SantaCruz", 3)
+    if "stock+market" in url: return rss("Markets", 4)
+    if "hackaday" in url: raise OSError("simulated feed outage")
+    return rss("Tech", 4)
+
+bp.http_get = fake
+import build_edition; build_edition.http_get = fake
+out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/papertest")
+sys.argv = ["build_paper.py", "--out", str(out), "--no-ai"]
+rc = bp.main()
+meta = json.loads((out / "paper" / "paper.json").read_text())
+print("rc", rc, meta)
+from PIL import Image
+for i in range(1, meta["pages"] + 1):
+    im = Image.open(out / "paper" / f"{i}.bmp")
+    assert im.size == (480, 800) and im.mode == "1", (im.size, im.mode)
+print("bmp ok:", meta["pages"], "pages,", (out / "paper" / "1.bmp").stat().st_size, "bytes each")

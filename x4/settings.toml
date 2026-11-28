@@ -1,0 +1,7 @@
+# Fill these in, then upload this file to the X4.
+CIRCUITPY_WIFI_SSID = "your-wifi-name"
+CIRCUITPY_WIFI_PASSWORD = "your-wifi-password"
+CIRCUITPY_WEB_API_PASSWORD = "pick-a-password-for-the-web-editor"
+
+# Where the newsroom publishes the paper (no trailing slash).
+PAPER_URL = "https://tinmin18.github.io/Daily-News/paper"

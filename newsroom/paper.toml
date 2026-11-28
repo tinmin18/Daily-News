@@ -1,0 +1,97 @@
+# The Morning Edition - profile for the X4 paper. Edit freely.
+
+[paper]
+title = "The Morning Edition"
+place = "Felton, CA"
+timezone = "America/Los_Angeles"
+lookback_hours = 30
+# The X4 wakes to fetch the new paper at this local time (after the daily build).
+wake_time = "06:15"
+
+[curation]
+model = "claude-sonnet-5-5"
+interests = """
+Reader lives in Felton, Santa Cruz County, California. Surfs, builds things
+with Raspberry Pi / ESP32 / e-ink, follows the stock market in general terms.
+National and World: the day's most important, consequential news - not
+celebrity, not sports scores. Santa Cruz County: local news, storms, roads
+(Hwy 9, Hwy 17), San Lorenzo Valley, fire and flood, big surf.
+Tech, Maker & Markets: maker hardware, Raspberry Pi, e-ink, ESP32, notable
+tech news, plus one or two stories on what moved the stock market.
+Skip medical and health-care industry news and crypto price chatter.
+"""
+
+[curation.keywords]
+"felton" = 6
+"san lorenzo valley" = 6
+"santa cruz" = 3
+"highway 17" = 3
+"raspberry pi" = 4
+"e-ink" = 4
+"e-paper" = 4
+"esp32" = 3
+"xteink" = 6
+
+# How many stories each section gets (front page takes the first National and World story).
+[[section]]
+name = "National"
+stories = 14
+front = 1
+feeds = [ { name = "NPR", url = "https://feeds.npr.org/1003/rss.xml" } ]
+
+[[section]]
+name = "World"
+stories = 4
+front = 1
+feeds = [ { name = "NPR", url = "https://feeds.npr.org/1004/rss.xml" } ]
+
+[[section]]
+name = "Santa Cruz County"
+stories = 3
+feeds = [
+  { name = "Lookout Santa Cruz", url = "https://www.lookout.co/rss" },
+  { name = "Google News", url = "https://news.google.com/rss/search?q=%22Santa+Cruz+County%22+when:2d&hl=en-US&gl=US&ceid=US:en" },
+  { name = "Google News", url = "https://news.google.com/rss/search?q=Felton+OR+%22San+Lorenzo+Valley%22+when:7d&hl=en-US&gl=US&ceid=US:en" },
+]
+
+[[section]]
+name = "Tech, Maker & Markets"
+stories = 6
+markets = true
+feeds = [
+  { name = "Google News", url = "https://news.google.com/rss/search?q=stock+market+today+when:1d&hl=en-US&gl=US&ceid=US:en", kind = "markets" },
+  { name = "Raspberry Pi", url = "https://www.raspberrypi.com/news/feed/" },
+  { name = "Hackaday", url = "https://hackaday.com/blog/feed/" },
+  { name = "CNX Software", url = "https://www.cnx-software.com/feed/" },
+  { name = "Google News", url = "https://news.google.com/rss/search?q=Xteink+OR+%22e-ink%22+OR+%22e-paper%22+when:7d&hl=en-US&gl=US&ceid=US:en" },
+]
+
+# Page plan after the front page.
+[[layout]]
+sections = ["National"]
+max_pages = 3
+
+[[layout]]
+sections = ["World", "Santa Cruz County"]
+split = true
+
+[[layout]]
+sections = ["Tech, Maker & Markets"]
+max_pages = 1
+
+[conditions.weather]
+lat = 37.051
+lon = -122.073
+
+[conditions.buoy]
+station = "46042"
+
+[conditions.tides]
+station = "9413745"   # Santa Cruz, Monterey Bay
+
+[conditions.markets]
+indices = [
+  { name = "S&P 500", yahoo = "^GSPC", stooq = "^spx" },
+  { name = "Dow", yahoo = "^DJI", stooq = "^dji" },
+  { name = "Nasdaq", yahoo = "^IXIC", stooq = "^ndq" },
+]

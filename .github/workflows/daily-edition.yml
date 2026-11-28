@@ -2,7 +2,7 @@ name: Daily edition
 
 on:
   schedule:
-    - cron: "17 13 * * *"   # 5:17 am PST / 6:17 am PDT (GitHub may run it a bit late)
+    - cron: "17 12 * * *"   # 4:17 am PST / 5:17 am PDT; the X4 wakes at 6:15 local (GitHub can run late)
   workflow_dispatch: {}      # "Run workflow" button for an edition on demand
 
 permissions:
@@ -32,10 +32,13 @@ jobs:
           owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           echo "SITE_URL=https://${owner}.github.io/${{ github.event.repository.name }}" >> "$GITHUB_ENV"
 
-      - name: Build today's edition
+      - name: Install Pillow
+        run: pip install pillow
+
+      - name: Build today's paper
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: python newsroom/build_edition.py --profile newsroom/profile.toml --out site
+        run: python newsroom/build_paper.py --profile newsroom/paper.toml --out site
 
       - name: Keep past editions in the repo
         run: |
