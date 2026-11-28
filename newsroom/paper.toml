@@ -21,6 +21,15 @@ tech news, plus one or two stories on what moved the stock market.
 Skip medical and health-care industry news and crypto price chatter.
 """
 
+# Free mode (no API key): headlines matching any of these are left out.
+skip = [
+  "quiz", "obituar", "funeral home", "upcoming games", "live and upcoming", "\\bvs\\.?\\b",
+  "score", "touchdown", "rally to", "playoff", "\\bNFL\\b", "\\bNBA\\b", "\\bMLB\\b", "\\bNHL\\b",
+  "horoscope", "crossword", "recipe", "\\bdeals?\\b", "best .* to buy", "\\$10,000", "worth this much",
+  "e-paper \\d", "epaper \\d", "morning news brief", "here's what", "things to know",
+  "dementia", "risk of", "health tips",
+]
+
 [curation.keywords]
 "felton" = 6
 "san lorenzo valley" = 6

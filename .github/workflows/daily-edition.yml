@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: write
-  models: read
   pages: write
   id-token: write
 
@@ -33,22 +32,12 @@ jobs:
           owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           echo "SITE_URL=https://${owner}.github.io/${{ github.event.repository.name }}" >> "$GITHUB_ENV"
 
-      - name: Debug GitHub Models
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          curl -sS -i -X POST "https://models.github.ai/inference/chat/completions" \
-            -H "Content-Type: application/json" -H "Authorization: Bearer $GITHUB_TOKEN" \
-            -d '{"model":"openai/gpt-4o-mini","messages":[{"role":"user","content":"Say hi"}]}' | head -c 1500
-          echo; env | grep -i -E "^(https?_proxy|no_proxy)=" || true
-
       - name: Install Pillow
         run: pip install pillow
 
       - name: Build today's paper
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python newsroom/build_paper.py --profile newsroom/paper.toml --out site
 
       - name: Keep past editions in the repo

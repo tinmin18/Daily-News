@@ -90,9 +90,12 @@ def curate_simple(profile, stories) -> dict:
         has_summary = 6 if len(s["summary"]) > 40 else 0  # favour real articles over bare links
         return kw * 10 + has_summary - age
 
+    skip = [re.compile(x, re.I) for x in profile.get("curation", {}).get("skip", [])]
+    keep = [s for s in stories if not any(rx.search(s["title"]) for rx in skip)]
+    log(f"  free mode: skipped {len(stories) - len(keep)} fluff stories")
     sections = []
     for sec in profile["section"]:
-        pool = sorted((s for s in stories if s["section"] == sec["name"]), key=score, reverse=True)
+        pool = sorted((s for s in keep if s["section"] == sec["name"]), key=score, reverse=True)
         if sec.get("markets"):  # keep up to two market stories at the top
             mk = [s for s in pool if s["kind"] == "markets"][:2]
             pool = mk + [s for s in pool if s["kind"] != "markets"]
@@ -157,37 +160,6 @@ def curate_claude(profile, stories, key) -> dict:
     with urllib.request.urlopen(req, timeout=240) as r:
         resp = json.loads(r.read())
     return parse_plan("".join(b.get("text", "") for b in resp.get("content", [])), stories)
-
-
-def curate_github_models(profile, stories, token) -> dict:
-    """Free option: GitHub Models, using the workflow's own GITHUB_TOKEN (needs `models: read`)."""
-    cur = profile.get("curation", {})
-    prompt = build_prompt(profile, stories, per_section=cur.get("free_per_section", 18), summary_chars=150)
-    body = json.dumps({"model": cur.get("free_model", "openai/gpt-4o-mini"),
-                       "messages": [{"role": "user", "content": prompt}],
-                       "temperature": 0.2, "max_tokens": 3500,
-                       "response_format": {"type": "json_object"}}).encode()
-    req = urllib.request.Request("https://models.github.ai/inference/chat/completions", data=body, headers={
-        "Authorization": f"Bearer {token}", "Content-Type": "application/json",
-        "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "morning-edition/1.0"}, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=180) as r:
-            raw = r.read()
-            try:
-                resp = json.loads(raw)
-            except ValueError:
-                log(f"  github models HTTP {r.status} {r.headers.get('content-type')}: {raw[:300]!r}")
-                raise
-    except urllib.error.HTTPError as exc:
-        raise RuntimeError(f"HTTP {exc.code}: {exc.read()[:300]!r}") from None
-    content = resp["choices"][0]["message"].get("content") or ""
-    try:
-        return parse_plan(content, stories)
-    except ValueError:
-        log(f"  github models raw reply ({len(content)} chars): {content[:400]!r}")
-        log(f"  finish_reason: {resp['choices'][0].get('finish_reason')}, usage: {resp.get('usage')}")
-        raise
 
 
 # --------------------------------------------------------------------------- conditions
@@ -316,13 +288,9 @@ def main() -> int:
 
     plan = None
     key = os.environ.get("ANTHROPIC_API_KEY", "")
-    gh_token = os.environ.get("GITHUB_TOKEN", "")
     if key and not args.no_ai:
         log(f"Curating {len(stories)} candidates with Claude…")
         plan = safe("claude", curate_claude, profile, stories, key)
-    if not plan and gh_token and not args.no_ai:
-        log("Curating with GitHub Models (free)…")
-        plan = safe("github models", curate_github_models, profile, stories, gh_token)
     if not plan:
         plan = curate_simple(profile, stories)
 
