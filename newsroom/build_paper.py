@@ -174,7 +174,13 @@ def curate_github_models(profile, stories, token) -> dict:
             resp = json.loads(r.read())
     except urllib.error.HTTPError as exc:
         raise RuntimeError(f"HTTP {exc.code}: {exc.read()[:300]!r}") from None
-    return parse_plan(resp["choices"][0]["message"]["content"], stories)
+    content = resp["choices"][0]["message"].get("content") or ""
+    try:
+        return parse_plan(content, stories)
+    except ValueError:
+        log(f"  github models raw reply ({len(content)} chars): {content[:400]!r}")
+        log(f"  finish_reason: {resp['choices'][0].get('finish_reason')}, usage: {resp.get('usage')}")
+        raise
 
 
 # --------------------------------------------------------------------------- conditions
