@@ -19,6 +19,7 @@ import re
 import sys
 import tomllib
 import urllib.parse
+import urllib.error
 import urllib.request
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -101,14 +102,19 @@ def curate_simple(profile, stories) -> dict:
     return {"lede": "", "sections": sections}
 
 
-def curate_claude(profile, stories, key) -> dict:
+def build_prompt(profile, stories, per_section=None, summary_chars=260) -> str:
     cur = profile.get("curation", {})
+    pool = stories
+    if per_section:  # keep the prompt small for free models with tight input limits
+        pool = []
+        for sec in profile["section"]:
+            pool += [s for s in stories if s["section"] == sec["name"]][:per_section]
     lines = [f"[{s['id']}] ({s['section']}{' / markets' if s['kind'] == 'markets' else ''} | {s['source']}) "
-             f"{s['title']} — {s['summary'][:260]}" for s in stories[:260]]
+             f"{s['title']} — {s['summary'][:summary_chars]}" for s in pool[:260]]
     budget = "\n".join(f"- {s['name']}: {s.get('stories', 5)} stories"
                        + (" (first 1-2 should be about the stock market)" if s.get("markets") else "")
                        for s in profile["section"])
-    prompt = f"""You are the editor of "{profile['paper'].get('title', 'The Morning Edition')}", a personal morning
+    return f"""You are the editor of "{profile['paper'].get('title', 'The Morning Edition')}", a personal morning
 newspaper printed on a small black-and-white e-ink screen.
 
 Reader:
@@ -118,30 +124,57 @@ Candidate stories (id, section, source, headline — feed summary):
 {chr(10).join(lines)}
 
 Fill each section with up to this many stories, most important first, choosing only from candidates
-labelled with that section:
+labelled with that section. Leave out fluff (quizzes, listicles, sports scores, obituaries, event listings).
 {budget}
 
 Merge duplicates (keep one id). For each story write a plain, neutral headline (max 12 words) and a
-SHORT summary of 1-2 sentences (max 35 words) using only facts in the candidate text. Never invent details.
+SHORT summary of 1-2 sentences (max 35 words) using only facts in the candidate text. Never invent details;
+if the candidate has no summary text, leave "summary" empty.
 Also write a "lede": 3 sentences (max 70 words) summing up this morning's most important news.
 
 Reply with JSON only:
 {{"lede": "...", "sections": [{{"name": "...", "stories": [{{"id": 0, "headline": "...", "summary": "..."}}]}}]}}"""
-    body = json.dumps({"model": cur.get("model", "claude-sonnet-5-5"), "max_tokens": 8000,
-                       "messages": [{"role": "user", "content": prompt}]}).encode()
-    req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body, headers={
-        "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
-    with urllib.request.urlopen(req, timeout=240) as r:
-        resp = json.loads(r.read())
-    text = "".join(b.get("text", "") for b in resp.get("content", []))
+
+
+def parse_plan(text, stories) -> dict:
     plan = json.loads(text[text.find("{"): text.rfind("}") + 1])
     valid = {s["id"]: s for s in stories}
     for sec in plan.get("sections", []):
         sec["stories"] = [s for s in sec.get("stories", [])
-                          if s.get("id") in valid and valid[s["id"]]["section"] == sec.get("name")]
+                          if isinstance(s.get("id"), int) and s["id"] in valid
+                          and valid[s["id"]]["section"] == sec.get("name")]
     if not any(sec["stories"] for sec in plan.get("sections", [])):
-        raise ValueError("Claude returned no usable stories")
+        raise ValueError("model returned no usable stories")
     return plan
+
+
+def curate_claude(profile, stories, key) -> dict:
+    cur = profile.get("curation", {})
+    body = json.dumps({"model": cur.get("model", "claude-sonnet-5-5"), "max_tokens": 8000,
+                       "messages": [{"role": "user", "content": build_prompt(profile, stories)}]}).encode()
+    req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body, headers={
+        "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
+    with urllib.request.urlopen(req, timeout=240) as r:
+        resp = json.loads(r.read())
+    return parse_plan("".join(b.get("text", "") for b in resp.get("content", [])), stories)
+
+
+def curate_github_models(profile, stories, token) -> dict:
+    """Free option: GitHub Models, using the workflow's own GITHUB_TOKEN (needs `models: read`)."""
+    cur = profile.get("curation", {})
+    prompt = build_prompt(profile, stories, per_section=cur.get("free_per_section", 18), summary_chars=150)
+    body = json.dumps({"model": cur.get("free_model", "openai/gpt-4o-mini"),
+                       "messages": [{"role": "user", "content": prompt}],
+                       "temperature": 0.2, "max_tokens": 3500,
+                       "response_format": {"type": "json_object"}}).encode()
+    req = urllib.request.Request("https://models.github.ai/inference/chat/completions", data=body, headers={
+        "Authorization": f"Bearer {token}", "Content-Type": "application/json", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=180) as r:
+            resp = json.loads(r.read())
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"HTTP {exc.code}: {exc.read()[:300]!r}") from None
+    return parse_plan(resp["choices"][0]["message"]["content"], stories)
 
 
 # --------------------------------------------------------------------------- conditions
@@ -270,9 +303,13 @@ def main() -> int:
 
     plan = None
     key = os.environ.get("ANTHROPIC_API_KEY", "")
+    gh_token = os.environ.get("GITHUB_TOKEN", "")
     if key and not args.no_ai:
         log(f"Curating {len(stories)} candidates with Claude…")
         plan = safe("claude", curate_claude, profile, stories, key)
+    if not plan and gh_token and not args.no_ai:
+        log("Curating with GitHub Models (free)…")
+        plan = safe("github models", curate_github_models, profile, stories, gh_token)
     if not plan:
         plan = curate_simple(profile, stories)
 

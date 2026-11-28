@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  models: read
   pages: write
   id-token: write
 
@@ -38,6 +39,7 @@ jobs:
       - name: Build today's paper
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python newsroom/build_paper.py --profile newsroom/paper.toml --out site
 
       - name: Keep past editions in the repo
