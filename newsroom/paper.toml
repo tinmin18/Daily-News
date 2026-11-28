@@ -37,7 +37,11 @@ Skip medical and health-care industry news and crypto price chatter.
 name = "National"
 stories = 14
 front = 1
-feeds = [ { name = "NPR", url = "https://feeds.npr.org/1003/rss.xml" } ]
+feeds = [
+  { name = "NPR", url = "https://feeds.npr.org/1003/rss.xml" },
+  { name = "NPR", url = "https://feeds.npr.org/1001/rss.xml" },
+  { name = "NPR", url = "https://feeds.npr.org/1014/rss.xml" },
+]
 
 [[section]]
 name = "World"
@@ -51,7 +55,7 @@ stories = 3
 feeds = [
   { name = "Lookout Santa Cruz", url = "https://www.lookout.co/rss" },
   { name = "Google News", url = "https://news.google.com/rss/search?q=%22Santa+Cruz+County%22+when:2d&hl=en-US&gl=US&ceid=US:en" },
-  { name = "Google News", url = "https://news.google.com/rss/search?q=Felton+OR+%22San+Lorenzo+Valley%22+when:7d&hl=en-US&gl=US&ceid=US:en" },
+  { name = "Google News", url = "https://news.google.com/rss/search?q=%22San+Lorenzo+Valley%22+OR+%22Felton%2C+CA%22+OR+%22Boulder+Creek%22+OR+%22Ben+Lomond%22+OR+%22Scotts+Valley%22+when:7d&hl=en-US&gl=US&ceid=US:en" },
 ]
 
 [[section]]
@@ -59,11 +63,11 @@ name = "Tech, Maker & Markets"
 stories = 6
 markets = true
 feeds = [
-  { name = "Google News", url = "https://news.google.com/rss/search?q=stock+market+today+when:1d&hl=en-US&gl=US&ceid=US:en", kind = "markets" },
+  { name = "Google News", url = "https://news.google.com/rss/search?q=%22stock+market+today%22+OR+%22stocks+close%22+Dow+S%26P+when:1d&hl=en-US&gl=US&ceid=US:en", kind = "markets" },
   { name = "Raspberry Pi", url = "https://www.raspberrypi.com/news/feed/" },
   { name = "Hackaday", url = "https://hackaday.com/blog/feed/" },
   { name = "CNX Software", url = "https://www.cnx-software.com/feed/" },
-  { name = "Google News", url = "https://news.google.com/rss/search?q=Xteink+OR+%22e-ink%22+OR+%22e-paper%22+when:7d&hl=en-US&gl=US&ceid=US:en" },
+  { name = "Google News", url = "https://news.google.com/rss/search?q=Xteink+OR+%22e-ink+display%22+OR+%22e-paper+display%22+OR+%22E+Ink%22+reader+when:7d&hl=en-US&gl=US&ceid=US:en" },
 ]
 
 # Page plan after the front page.

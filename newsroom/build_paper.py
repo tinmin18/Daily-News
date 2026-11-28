@@ -86,7 +86,8 @@ def curate_simple(profile, stories) -> dict:
         text = f"{s['title']} {s['summary']}".lower()
         kw = sum(w for k, w in weights.items() if k in text)
         age = (now - s["published"]).total_seconds() / 3600 if s["published"] else 12
-        return kw * 10 - age
+        has_summary = 6 if len(s["summary"]) > 40 else 0  # favour real articles over bare links
+        return kw * 10 + has_summary - age
 
     sections = []
     for sec in profile["section"]:
