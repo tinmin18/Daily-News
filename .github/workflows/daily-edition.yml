@@ -33,6 +33,15 @@ jobs:
           owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           echo "SITE_URL=https://${owner}.github.io/${{ github.event.repository.name }}" >> "$GITHUB_ENV"
 
+      - name: Debug GitHub Models
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -sS -i -X POST "https://models.github.ai/inference/chat/completions" \
+            -H "Content-Type: application/json" -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -d '{"model":"openai/gpt-4o-mini","messages":[{"role":"user","content":"Say hi"}]}' | head -c 1500
+          echo; env | grep -i -E "^(https?_proxy|no_proxy)=" || true
+
       - name: Install Pillow
         run: pip install pillow
 
