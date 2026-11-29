@@ -125,7 +125,7 @@ SKIP_PARA = re.compile(r"(sign up|newsletter|subscribe|copyright|©|all rights r
                        r"this story (was|is)|editor's note|listen\b|\bpodcast\b|you can (read|listen))", re.I)
 
 
-JUNK_SENT = re.compile(r"(does not offer or accept|hide caption|toggle caption|image provided by|"
+JUNK_SENT = re.compile(r"(does not offer or accept|anyone who makes such an offer|not an npr employee|hide caption|toggle caption|image provided by|"
                        r"\bis shown\b|\bare shown\b|\bpictured\b|\(ap photo|photo by|file photo|"
                        r"^updated\b|^this article|^watch:|^listen:|^read more|has been updated)", re.I)
 
