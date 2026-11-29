@@ -156,7 +156,7 @@ def update():
             log("clock:", exc)
 
     old = load_meta()
-    if old and old.get("id") == meta["id"] and have_pages(old):
+    if old and old.get("generated") == meta.get("generated") and have_pages(old):
         log("already have", meta["id"])
         return False
 
@@ -211,6 +211,23 @@ def action_for(name):
     return 1
 
 
+def release(obj):
+    """Free the pins a helper holds (the power button is needed as the wake-up alarm)."""
+    for fn in ("deinit",):
+        if hasattr(obj, fn):
+            try:
+                getattr(obj, fn)()
+            except Exception:
+                pass
+    for v in list(getattr(obj, "__dict__", {}).values()):
+        for item in (v if isinstance(v, (list, tuple)) else (v,)):
+            if hasattr(item, "deinit"):
+                try:
+                    item.deinit()
+                except Exception:
+                    pass
+
+
 def read_pages(meta, start_page=1):
     buttons = InputManager()
     pages = meta["pages"]
@@ -236,6 +253,7 @@ def read_pages(meta, start_page=1):
                     show_page(page)
                 last = time.monotonic()
         time.sleep(0.02)
+    release(buttons)
     if page != 1:
         show_page(1)
 
@@ -253,10 +271,16 @@ def sleep_until_next(meta, retry=False):
         secs = min(secs, 30 * 60 * 60)
     log("sleeping %d minutes" % (secs // 60))
     alarm.sleep_memory[1] = min(alarm.sleep_memory[1] + 1, 250) if retry else 0
-    alarm.exit_and_deep_sleep_until_alarms(
-        alarm.time.TimeAlarm(monotonic_time=time.monotonic() + secs),
-        alarm.pin.PinAlarm(pin=board.BUTTON, value=False, pull=True),
-    )
+    deep_sleep(secs)
+
+
+def deep_sleep(secs):
+    alarms = [alarm.time.TimeAlarm(monotonic_time=time.monotonic() + secs)]
+    try:
+        alarms.append(alarm.pin.PinAlarm(pin=board.BUTTON, value=False, pull=True))
+    except Exception as exc:  # power button still claimed: wake on the timer only
+        log("pin alarm unavailable:", exc)
+    alarm.exit_and_deep_sleep_until_alarms(*alarms)
 
 
 # ----------------------------------------------------------------------------- main
@@ -302,7 +326,4 @@ try:
 except Exception as exc:  # never get stuck awake draining the battery
     log("fatal:", repr(exc))
     time.sleep(5)
-    alarm.exit_and_deep_sleep_until_alarms(
-        alarm.time.TimeAlarm(monotonic_time=time.monotonic() + RETRY_SECONDS),
-        alarm.pin.PinAlarm(pin=board.BUTTON, value=False, pull=True),
-    )
+    deep_sleep(RETRY_SECONDS)
