@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Collect everything the X4 needs into site/x4/ so install.py can fetch it.
+# Runs in GitHub Actions (needs internet). Usage: x4/build_kit.sh site
+set -euo pipefail
+OUT="${1:-site}/x4"
+WORK="$(mktemp -d)"
+DEV="$WORK/device"
+mkdir -p "$DEV/lib"
+printf 'Adafruit CircuitPython 10.3.2 on 2026-11-11; Xteink X4 with ESP32-C3\nBoard ID:xteink_x4\n' > "$DEV/boot_out.txt"
+
+pip install --quiet circup
+LIBS="adafruit_requests adafruit_connection_manager adafruit_display_text adafruit_xteink_x4"
+circup --path "$DEV" --cpy-version 10.3.2 --board-id xteink_x4 install $LIBS || \
+  circup --path "$DEV" install $LIBS || true
+
+# Fallback for the X4 helper if it isn't in a bundle: take the source from PyPI.
+if ! ls "$DEV/lib" | grep -qi xteink; then
+  echo "adafruit_xteink_x4 not found via circup; trying PyPI"
+  pip download --quiet --no-deps --no-binary :all: -d "$WORK/pypi" adafruit-circuitpython-xteink-x4 || true
+  for f in "$WORK"/pypi/*; do
+    case "$f" in
+      *.tar.gz) tar -xzf "$f" -C "$WORK/pypi" ;;
+      *.zip) unzip -q "$f" -d "$WORK/pypi" ;;
+    esac
+  done
+  src=$(find "$WORK/pypi" -name 'adafruit_xteink_x4*' \( -name '*.py' -o -type d \) | grep -v egg-info | head -1 || true)
+  if [ -n "$src" ]; then cp -r "$src" "$DEV/lib/"; fi
+fi
+echo "lib contents:"; ls -la "$DEV/lib"
+ls "$DEV/lib" | grep -qi xteink || { echo "ERROR: adafruit_xteink_x4 missing"; exit 1; }
+
+rm -rf "$OUT"; mkdir -p "$OUT/files"
+cp -r "$DEV/lib" "$OUT/files/lib"
+cp x4/boot.py x4/code.py "$OUT/files/"
+cp x4/install.py "$OUT/install.py"
+# boot.py first, code.py last so a half-finished install never runs new code with missing libs
+( cd "$OUT/files" && { find lib -type f | sort; echo boot.py; echo code.py; } ) > "$WORK/list"
+python3 - "$WORK/list" "$OUT/manifest.json" <<'PY'
+import json, sys
+files = [l.strip() for l in open(sys.argv[1]) if l.strip()]
+json.dump({"files": files}, open(sys.argv[2], "w"), indent=1)
+print(len(files), "files in manifest")
+PY

@@ -1,0 +1,91 @@
+# Installer for The Morning Edition on the Xteink X4.
+# Fetched and run by the one-line command in SETUP.md. It downloads every file
+# listed in manifest.json from the newsroom site and writes it to the X4's
+# flash, then restarts.
+import gc
+import json
+import os
+
+import microcontroller
+import socketpool
+import ssl
+import wifi
+
+HOST = "tinmin18.github.io"
+BASE = "/Daily-News/x4/"
+
+if not wifi.radio.connected:
+    wifi.radio.connect(os.getenv("CIRCUITPY_WIFI_SSID"), os.getenv("CIRCUITPY_WIFI_PASSWORD"))
+pool = socketpool.SocketPool(wifi.radio)
+ctx = ssl.create_default_context()
+
+
+def get(path, dest=None):
+    """HTTP/1.0 GET over TLS. Returns bytes, or streams the body into `dest`."""
+    gc.collect()
+    s = ctx.wrap_socket(pool.socket(pool.AF_INET, pool.SOCK_STREAM), server_hostname=HOST)
+    s.connect((HOST, 443))
+    s.send(("GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: x4-installer\r\n\r\n" % (path, HOST)).encode())
+    buf = bytearray(1024)
+    head = b""
+    body = b""
+    out = None
+    status = None
+    try:
+        while True:
+            try:
+                n = s.recv_into(buf)
+            except OSError:
+                n = 0
+            if not n:
+                break
+            chunk = bytes(buf[:n])
+            if status is None:
+                head += chunk
+                if b"\r\n\r\n" not in head:
+                    continue
+                hdr, chunk = head.split(b"\r\n\r\n", 1)
+                status = int(hdr.split(b" ", 2)[1])
+                if status != 200:
+                    raise OSError("HTTP %d for %s" % (status, path))
+                if dest:
+                    out = open(dest + ".part", "wb")
+            if out:
+                out.write(chunk)
+            else:
+                body += chunk
+    finally:
+        s.close()
+        if out:
+            out.close()
+    if status != 200:
+        raise OSError("no response for " + path)
+    if dest:
+        try:
+            os.remove(dest)
+        except OSError:
+            pass
+        os.rename(dest + ".part", dest)
+        return None
+    return body
+
+
+def makedirs(path):
+    cur = ""
+    for part in path.strip("/").split("/")[:-1]:
+        cur += "/" + part
+        try:
+            os.mkdir(cur)
+        except OSError:
+            pass
+
+
+manifest = json.loads(get(BASE + "manifest.json"))
+files = manifest["files"]
+print("Installing %d files..." % len(files))
+for i, name in enumerate(files, 1):
+    makedirs("/" + name)
+    get(BASE + "files/" + name, "/" + name)
+    print("  [%d/%d] %s" % (i, len(files), name))
+print("All done. Restarting into The Morning Edition...")
+microcontroller.reset()

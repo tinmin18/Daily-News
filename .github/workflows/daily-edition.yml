@@ -40,6 +40,10 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python newsroom/build_paper.py --profile newsroom/paper.toml --out site
 
+      - name: Build the X4 install kit
+        continue-on-error: true
+        run: x4/build_kit.sh site
+
       - name: Keep past editions in the repo
         run: |
           git config user.name "daily-news-bot"
