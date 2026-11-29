@@ -95,6 +95,8 @@ def gather(profile, now_utc) -> list[dict]:
                 raw = http_get(feed["url"], "text/html, application/rss+xml, application/atom+xml, */*")
                 if feed.get("type") == "wordpress":
                     items = parse_wordpress(raw, feed["name"], sec["name"])
+                    for it in items[:4]:
+                        log(f"      wp: {it['published']} {it['title'][:60]}")
                 elif feed.get("type") == "links":
                     items = parse_links_page(raw, feed["url"], feed.get("pattern", "/story/"), feed["name"], sec["name"])
                 else:
