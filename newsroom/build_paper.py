@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).parent))
 from build_edition import compass, http_get, parse_feed, strip_html  # noqa: E402
-from render_paper import render  # noqa: E402
+from render_paper import render, render_cover  # noqa: E402
 from sun import clock, sunrise_sunset  # noqa: E402
 
 from PIL import Image  # noqa: E402
@@ -413,7 +413,7 @@ def main() -> int:
         })
 
     paper = {
-        "title": profile["paper"].get("title", "The Morning Edition"),
+        "title": profile["paper"].get("title", "The Morning Report"),
         "date": now, "updated": clock(now), "place": profile["paper"].get("place", ""),
         "weather": wx, "sun": sun, "buoy": by, "tides": td,
         "lede": plan.get("lede", ""),
@@ -421,6 +421,7 @@ def main() -> int:
         "front_from": [s["name"] for s in profile["section"] if s.get("front")],
         "layout": profile["layout"],
     }
+    cover = render_cover(paper)
     pages = render(paper)
 
     out = Path(args.out) / "paper"
@@ -429,13 +430,15 @@ def main() -> int:
         old.unlink()
     for i, pg in enumerate(pages, 1):
         pg.save(out / f"{i}.bmp")
-    sheet = Image.new("L", (len(pages) * 490 + 10, 820), 190)
-    for i, pg in enumerate(pages):
+    cover.save(out / "sleep.bmp")
+    sheet = Image.new("L", ((len(pages) + 1) * 490 + 10, 820), 190)
+    for i, pg in enumerate([cover] + pages):
         sheet.paste(pg.convert("L"), (10 + i * 490, 10))
     sheet.save(out / "preview.png")
     meta = {
         "id": now.strftime("%Y-%m-%d"),
         "pages": len(pages),
+        "sleep": "sleep.bmp",
         "generated": now.isoformat(timespec="seconds"),
         "next_wake_utc": next_wake_utc(profile, now).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }

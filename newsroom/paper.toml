@@ -1,7 +1,7 @@
-# The Morning Edition - profile for the X4 paper. Edit freely.
+# The Morning Report - profile for the X4 paper. Edit freely.
 
 [paper]
-title = "The Morning Edition"
+title = "The Morning Report"
 place = "Felton, CA"
 timezone = "America/Los_Angeles"
 lookback_hours = 30

@@ -1,11 +1,11 @@
-# The Morning Edition - Xteink X4 (CircuitPython)
+# The Morning Report - Xteink X4 (CircuitPython)
 #
 # Every morning the X4 wakes, downloads the new paper (one-bit BMP pages built
-# by the GitHub job), shows the front page and goes back to deep sleep. E-ink
-# keeps the page on screen with no power.
+# by the GitHub job) and goes back to sleep showing The Morning Report cover.
 #
-# Press the power button to wake it, then turn pages with the other buttons.
-# After two minutes untouched it returns to the front page and sleeps.
+# Power button: wake it -> front page appears, and if Wi-Fi is around it also
+# checks for a fresher paper. Turn pages with the other buttons. Press power
+# again (or leave it two minutes) to go back to sleep on the cover.
 #
 # Needs in /lib: adafruit_xteink_x4, adafruit_requests, adafruit_display_text
 # (all in Adafruit's X4 project bundles).
@@ -26,6 +26,7 @@ from adafruit_xteink_x4 import BatteryMonitor, InputManager
 PAPER_URL = os.getenv("PAPER_URL", "https://tinmin18.github.io/Daily-News/paper").rstrip("/")
 DIR = "/paper"
 IDLE_SECONDS = 120          # awake time after the last button press
+WIFI_TIMEOUT = 12           # seconds to look for Wi-Fi after a button wake
 RETRY_SECONDS = 60 * 60     # when the paper isn't ready or Wi-Fi fails
 MAX_RETRIES = 4
 
@@ -91,9 +92,17 @@ def refresh():
     display.refresh()
 
 
+def show_cover():
+    try:
+        os.stat(DIR + "/sleep.bmp")
+        show_page("sleep")
+    except OSError:
+        show_message("The Morning Report", "Press the power button to read")
+
+
 def show_page(n):
     gc.collect()
-    bmp = displayio.OnDiskBitmap("%s/%d.bmp" % (DIR, n))
+    bmp = displayio.OnDiskBitmap("%s/%s.bmp" % (DIR, n))
     group = displayio.Group()
     group.append(displayio.TileGrid(bmp, pixel_shader=bmp.pixel_shader))
     try:  # battery in the middle of the footer
@@ -128,7 +137,7 @@ def show_message(title, body):
 
 # ----------------------------------------------------------------------------- download
 
-def update():
+def update(wifi_timeout=None):
     """Fetch paper.json and, if it's a new edition, all its pages. Returns True if new."""
     import adafruit_requests
     import socketpool
@@ -137,7 +146,11 @@ def update():
 
     if not wifi.radio.connected:
         log("connecting to Wi-Fi")
-        wifi.radio.connect(os.getenv("CIRCUITPY_WIFI_SSID"), os.getenv("CIRCUITPY_WIFI_PASSWORD"))
+        if wifi_timeout:
+            wifi.radio.connect(os.getenv("CIRCUITPY_WIFI_SSID"), os.getenv("CIRCUITPY_WIFI_PASSWORD"),
+                               timeout=wifi_timeout)
+        else:
+            wifi.radio.connect(os.getenv("CIRCUITPY_WIFI_SSID"), os.getenv("CIRCUITPY_WIFI_PASSWORD"))
     pool = socketpool.SocketPool(wifi.radio)
     session = adafruit_requests.Session(pool, ssl.create_default_context())
 
@@ -164,19 +177,22 @@ def update():
         os.mkdir(DIR)
     except OSError:
         pass
-    for i in range(1, meta["pages"] + 1):
+    names = [str(i) for i in range(1, meta["pages"] + 1)]
+    if meta.get("sleep"):
+        names.append("sleep")
+    for i in names:
         gc.collect()
-        tmp = "%s/%d.tmp" % (DIR, i)
-        r = session.get("%s/%d.bmp?v=%s" % (PAPER_URL, i, meta["id"]))
+        tmp = "%s/%s.tmp" % (DIR, i)
+        r = session.get("%s/%s.bmp?v=%s" % (PAPER_URL, i, meta.get("generated", meta["id"])))
         try:
             if r.status_code != 200:
-                raise OSError("page %d HTTP %d" % (i, r.status_code))
+                raise OSError("page %s HTTP %d" % (i, r.status_code))
             with open(tmp, "wb") as f:
                 for chunk in r.iter_content(chunk_size=2048):
                     f.write(chunk)
         finally:
             r.close()
-        final = "%s/%d.bmp" % (DIR, i)
+        final = "%s/%s.bmp" % (DIR, i)
         try:
             os.remove(final)
         except OSError:
@@ -254,8 +270,7 @@ def read_pages(meta, start_page=1):
                 last = time.monotonic()
         time.sleep(0.02)
     release(buttons)
-    if page != 1:
-        show_page(1)
+    show_cover()
 
 
 # ----------------------------------------------------------------------------- sleep
@@ -294,30 +309,36 @@ def main():
     if first_boot:
         alarm.sleep_memory[1] = 0
 
-    if by_button and have_pages(meta):
-        read_pages(meta)
+    if by_button or first_boot:
+        # show what we have right away, then look for a fresher paper
+        if have_pages(meta):
+            show_page(1)
+        else:
+            show_message("The Morning Report", "Fetching today's paper...")
+        try:
+            if update(wifi_timeout=WIFI_TIMEOUT if by_button else None):
+                meta = load_meta()
+                show_page(1)
+        except Exception as exc:
+            log("no update:", repr(exc))
+            if not have_pages(meta):
+                show_message("No paper yet", "Couldn't reach the newsroom.\nCheck Wi-Fi in settings.toml.\nTrying again in an hour.")
+                sleep_until_next(meta, retry=True)
+        meta = load_meta()
+        read_pages(meta)        # ends by showing the cover
         sleep_until_next(meta)
 
-    if first_boot and not have_pages(meta):
-        show_message("The Morning Edition", "Fetching today's paper...")
-
+    # timer wake: fetch the morning paper, then sleep on its cover
     retry = False
     try:
-        new = update()
-        meta = load_meta()
-        if not new and not first_boot and not by_button:
-            # timer wake but the newsroom hasn't published yet
-            retry = alarm.sleep_memory[1] < MAX_RETRIES
-        if new or first_boot or by_button:
-            show_page(1)
+        if update():
+            meta = load_meta()
+            show_cover()
+        else:
+            retry = alarm.sleep_memory[1] < MAX_RETRIES   # not published yet
     except Exception as exc:
         log("update failed:", repr(exc))
         retry = alarm.sleep_memory[1] < MAX_RETRIES
-        if not have_pages(meta):
-            show_message("No paper yet", "Couldn't reach the newsroom.\nCheck Wi-Fi in settings.toml.\nTrying again in an hour.")
-
-    if (first_boot or by_button) and have_pages(meta):
-        read_pages(meta)
     sleep_until_next(meta, retry)
 
 

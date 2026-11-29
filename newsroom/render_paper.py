@@ -435,7 +435,7 @@ def _markets(img, d, y, markets, label="Your stocks") -> int:
 def _front(paper) -> Image.Image:
     img, d = _new_page()
     y = 14
-    title = paper.get("title", "The Morning Edition")
+    title = paper.get("title", "The Morning Report")
     tw = d.textlength(title, font=F["mast"])
     d.text(((W - tw) / 2, y), title, font=F["mast"], fill=0)
     y += _lh(F["mast"]) + 2
@@ -505,6 +505,55 @@ def _inside_pages(paper) -> list[tuple[Image.Image, str]]:
                 _, stories = _fill(d, y, H - FOOT - 8, stories)
                 pages.append((img, name))
     return pages
+
+
+def render_cover(paper) -> Image.Image:
+    """Sleep screen: the masthead, the edition date and today's weather."""
+    img, d = _new_page()
+    title = paper.get("title", "The Morning Report")
+    words = title.split()
+    # stack the title like a nameplate: "The Morning" / "Report"
+    lines = [" ".join(words[:-1]), words[-1]] if len(words) > 2 else [title]
+    big = _f("Caladea-Bold.ttf", 68)
+    y = 200
+    _rule(d, y - 22, 3)
+    _rule(d, y - 16, 1)
+    for ln in lines:
+        w = d.textlength(ln, font=big)
+        d.text(((W - w) / 2, y), ln, font=big, fill=0)
+        y += _lh(big) - 4
+    y += 10
+    _rule(d, y, 1)
+    _rule(d, y + 4, 3)
+    y += 22
+    dt_ = paper["date"]
+    line = f"{dt_:%A, %B} {dt_.day}, {dt_:%Y}"
+    f = _f("Caladea-Italic.ttf", 22)
+    d.text(((W - d.textlength(line, font=f)) / 2, y), line, font=f, fill=0)
+    y += _lh(f) + 2
+    place = paper.get("place", "")
+    if place:
+        f2 = _f("Caladea-Italic.ttf", 18)
+        d.text(((W - d.textlength(place, font=f2)) / 2, y), place, font=f2, fill=0)
+        y += _lh(f2)
+    w = paper.get("weather")
+    if w:
+        y += 50
+        icon = icon_weather(weather_kind(w.get("today", "")), size=72)
+        temps = " / ".join(v for v in (w.get("high") and f"{w['high']}°", w.get("low") and f"{w['low']}°") if v)
+        tf = _f("Caladea-Bold.ttf", 40)
+        tw = d.textlength(temps, font=tf)
+        x0 = (W - (72 + 16 + tw)) / 2
+        _paste(img, icon, x0, y)
+        d.text((x0 + 88, y + 12), temps, font=tf, fill=0)
+        y += 84
+        cond = w.get("today", "")
+        cf = _f("DejaVuSans.ttf", 16)
+        d.text(((W - d.textlength(cond, font=cf)) / 2, y), cond, font=cf, fill=0)
+    hint = "Press the power button to read"
+    hf = _f("DejaVuSans.ttf", 14)
+    d.text(((W - d.textlength(hint, font=hf)) / 2, H - 60), hint, font=hf, fill=0)
+    return img.point(lambda p: 255 if p > 150 else 0, mode="1")
 
 
 def render(paper) -> list[Image.Image]:

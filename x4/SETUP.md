@@ -1,4 +1,4 @@
-# Setting up The Morning Edition on the Xteink X4
+# Setting up The Morning Report on the Xteink X4
 
 This replaces CrossPoint with CircuitPython. To go back later, flash CrossPoint
 again from crosspointreader.com.
