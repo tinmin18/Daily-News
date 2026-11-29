@@ -66,7 +66,7 @@ feeds = [
 [[section]]
 name = "Santa Cruz County"
 stories = 3
-lookback_hours = 72   # local news moves slower
+lookback_hours = 120  # local news moves slower; reach back 5 days
 feeds = [
   # Lookout's latest news, via its WordPress API (same stories as lookout.co/latest-news)
   { name = "Lookout Santa Cruz", url = "https://lookout.co/wp-json/wp/v2/posts?per_page=30&_fields=title,link,date_gmt,excerpt", type = "wordpress", priority = 2 },
