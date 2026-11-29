@@ -18,14 +18,14 @@ Follow Adafruit's "Setting up Web Workflow" page
 `settings.toml`. Use the contents of `x4/settings.toml` from this repo, with your Wi-Fi name and
 password filled in, and keep the `PAPER_URL` line.
 
-## 3. Load the libraries and the program
-1. In Chrome, open http://circuitpython.local (or the X4's IP address). Log in with any username
-   and the `CIRCUITPY_WEB_API_PASSWORD` you chose.
-2. Download Adafruit's two X4 project bundles from that guide (the **Helper Library** page and the
-   **Weather Demo** page, "Download Project Bundle"). From their `lib` folders, upload to `/lib`:
-   `adafruit_xteink_x4`, `adafruit_requests`, `adafruit_connection_manager`, `adafruit_display_text`.
-3. Upload `boot.py` and `code.py` from this repo's `x4` folder to the top level.
-4. Press reset (or power off and on).
+## 3. Install the program (one line)
+Your daily GitHub job publishes the program and all its libraries to your site. In a serial terminal
+(e.g. googlechromelabs.github.io/serial-terminal, 115200 baud), get a `>>>` prompt and paste this once.
+The leading `xx=0;` is there because some web terminals drop the first pasted character.
+
+```
+xx=0;exec("import wifi,socketpool,ssl,os\nif not wifi.radio.connected: wifi.radio.connect(os.getenv('CIRCUITPY_WIFI_SSID'),os.getenv('CIRCUITPY_WIFI_PASSWORD'))\nP=socketpool.SocketPool(wifi.radio)\ns=ssl.create_default_context().wrap_socket(P.socket(P.AF_INET,P.SOCK_STREAM),server_hostname='tinmin18.github.io')\ns.connect(('tinmin18.github.io',443))\ns.send(b'GET /Daily-News/x4/install.py HTTP/1.0\\r\\nHost: tinmin18.github.io\\r\\n\\r\\n')\nd=b''\nb=bytearray(1024)\nwhile True:\n try: n=s.recv_into(b)\n except OSError: n=0\n if not n: break\n d+=b[:n]\ns.close()\nexec(d.split(b'\\r\\n\\r\\n',1)[1])\n")
+```
 
 It shows "Fetching today's paper…", then the front page. Turn pages with the buttons; after two
 minutes it goes back to the front page and sleeps. Every morning at about 6:15 it fetches the new
