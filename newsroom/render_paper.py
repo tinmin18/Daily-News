@@ -37,16 +37,16 @@ def _f(name: str, size: int) -> ImageFont.FreeTypeFont:
 
 F = {
     "mast": _f("Caladea-Bold.ttf", 44),
-    "dateline": _f("Caladea-Italic.ttf", 15),
-    "kicker": _f("DejaVuSans-Bold.ttf", 12),
-    "small": _f("DejaVuSans.ttf", 12),
-    "smallb": _f("DejaVuSans-Bold.ttf", 12),
+    "dateline": _f("Caladea-Italic.ttf", 16),
+    "kicker": _f("DejaVuSans-Bold.ttf", 13),
+    "small": _f("DejaVuSans.ttf", 13),
+    "smallb": _f("DejaVuSans-Bold.ttf", 13),
     "section": _f("Caladea-Bold.ttf", 26),
-    "head": _f("Caladea-Bold.ttf", 18),
-    "head_s": _f("Caladea-Bold.ttf", 17),
-    "body": _f("Caladea-Regular.ttf", 15),
-    "lede": _f("Caladea-Italic.ttf", 17),
-    "meta": _f("Caladea-Italic.ttf", 13),
+    "head": _f("Caladea-Bold.ttf", 21),
+    "head_s": _f("Caladea-Bold.ttf", 20),
+    "body": _f("Caladea-Regular.ttf", 18),
+    "lede": _f("Caladea-Italic.ttf", 19),
+    "meta": _f("Caladea-Italic.ttf", 15),
     "foot": _f("DejaVuSans.ttf", 11),
 }
 
@@ -127,7 +127,7 @@ def _section_head(draw, y, name: str) -> int:
 
 # ----------------------------------------------------------------------------- stories
 
-SUMMARY_LINES = 3
+SUMMARY_LINES = 4
 
 
 def _story_height(draw, st, width, small=False) -> int:
@@ -135,7 +135,7 @@ def _story_height(draw, st, width, small=False) -> int:
     h = _block_height(draw, st["headline"], hf, width, 3)
     h += _lh(F["meta"])
     if st.get("summary"):
-        h += _block_height(draw, st["summary"], F["body"], width, SUMMARY_LINES)
+        h += _block_height(draw, st["summary"], F["body"], width, 3 if small else SUMMARY_LINES)
     return h + 12  # gap + rule
 
 
@@ -145,7 +145,7 @@ def _draw_story(draw, y, st, width, small=False) -> int:
     draw.text((M, y), st.get("source", ""), font=F["meta"], fill=0)
     y += _lh(F["meta"])
     if st.get("summary"):
-        y = _text_block(draw, M, y, st["summary"], F["body"], width, SUMMARY_LINES)
+        y = _text_block(draw, M, y, st["summary"], F["body"], width, 3 if small else SUMMARY_LINES)
     y += 5
     _rule(draw, y, 1, M, M + 60)
     return y + 7
@@ -409,16 +409,17 @@ def _conditions(img, d, y, paper) -> int:
     return y + 12
 
 
-def _markets(img, d, y, markets) -> int:
-    """Index strip: name, last, change, 1-month sparkline."""
-    d.text((M, y), "MARKETS  ·  PREVIOUS CLOSE", font=F["kicker"], fill=0)
+def _markets(img, d, y, markets, label="Your stocks") -> int:
+    """Ticker strip: name, last price, change, 1-month sparkline."""
+    d.text((M, y), f"{label.upper()}  ·  LAST CLOSE", font=F["kicker"], fill=0)
     y += _lh(F["kicker"]) + 4
     n = len(markets)
     colw = (W - 2 * M - (n - 1) * 10) // max(n, 1)
     for i, mk in enumerate(markets):
         x = M + i * (colw + 10)
         d.text((x, y), mk["name"], font=F["smallb"], fill=0)
-        d.text((x, y + _lh(F["smallb"])), f"{mk['last']:,.0f}", font=F["head"], fill=0)
+        price = f"${mk['last']:,.2f}" if mk["last"] < 10000 else f"{mk['last']:,.0f}"
+        d.text((x, y + _lh(F["smallb"])), price, font=F["head"], fill=0)
         pct = mk["pct"]
         arrow = "▲" if pct >= 0 else "▼"
         d.text((x, y + _lh(F["smallb"]) + _lh(F["head"])), f"{arrow} {abs(pct):.2f}%", font=F["smallb"], fill=0)

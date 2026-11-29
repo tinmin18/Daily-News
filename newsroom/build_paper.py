@@ -25,7 +25,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).parent))
-from build_edition import compass, http_get, parse_feed  # noqa: E402
+from build_edition import compass, http_get, parse_feed, strip_html  # noqa: E402
 from render_paper import render  # noqa: E402
 from sun import clock, sunrise_sunset  # noqa: E402
 
@@ -42,14 +42,40 @@ def short_clock(t: dt.datetime) -> str:
 
 # --------------------------------------------------------------------------- news
 
+def parse_links_page(html_bytes, page_url, pattern, source, section) -> list[dict]:
+    """Stories from a 'latest news' web page: links whose URL contains `pattern`."""
+    html_text = html_bytes.decode("utf-8", "replace")
+    origin = re.match(r"https?://[^/]+", page_url).group(0)
+    out, seen = [], set()
+    for href, inner in re.findall(r'<a\b[^>]*?href="([^"#]+)"[^>]*>(.*?)</a>', html_text, flags=re.S | re.I):
+        if pattern not in href:
+            continue
+        url = href if href.startswith("http") else origin + href
+        title = strip_html(inner)
+        if len(title.split()) < 4 or url in seen:
+            continue
+        seen.add(url)
+        published = None
+        m = re.search(r"/(20\d\d)-(\d\d)-(\d\d)/", url)
+        if m:
+            published = dt.datetime(int(m[1]), int(m[2]), int(m[3]), 12, tzinfo=ZoneInfo("America/Los_Angeles"))
+        out.append({"title": title, "link": url, "summary": "", "published": published,
+                    "source": source, "section": section})
+    return out
+
+
 def gather(profile, now_utc) -> list[dict]:
-    cutoff = now_utc - dt.timedelta(hours=profile["paper"].get("lookback_hours", 30))
     out, seen = [], set()
     for sec in profile["section"]:
+        hours = sec.get("lookback_hours", profile["paper"].get("lookback_hours", 30))
+        cutoff = now_utc - dt.timedelta(hours=hours)
         for feed in sec["feeds"]:
             try:
-                items = parse_feed(http_get(feed["url"], "application/rss+xml, application/atom+xml, */*"),
-                                   feed["name"], sec["name"])
+                raw = http_get(feed["url"], "text/html, application/rss+xml, application/atom+xml, */*")
+                if feed.get("type") == "links":
+                    items = parse_links_page(raw, feed["url"], feed.get("pattern", "/story/"), feed["name"], sec["name"])
+                else:
+                    items = parse_feed(raw, feed["name"], sec["name"])
             except Exception as exc:
                 log(f"  ! {feed['name']} ({feed['url'][:60]}): {exc}")
                 continue
@@ -62,12 +88,55 @@ def gather(profile, now_utc) -> list[dict]:
                     continue
                 seen.add(key)
                 it["kind"] = feed.get("kind", "")
+                it["priority"] = feed.get("priority", 0)
                 out.append(it)
                 kept += 1
             log(f"  {sec['name'][:18]:<18} {feed['name']:<18} {kept:>3} fresh / {len(items)}")
     for i, s in enumerate(out):
         s["id"] = i
     return out
+
+
+SKIP_PARA = re.compile(r"(sign up|newsletter|subscribe|copyright|©|all rights reserved|support (our|local)|"
+                       r"donate|cookies|advertis|click here|read more|follow us|getty images|ap photo|"
+                       r"this story (was|is)|editor's note|listen\b|\bpodcast\b|you can (read|listen))", re.I)
+
+
+def lead_paragraph(url: str) -> str:
+    """The article's opening paragraph(s), up to ~2 sentences. '' if not found."""
+    if not url or "news.google.com" in url:
+        return ""
+    try:
+        page = http_get(url, "text/html").decode("utf-8", "replace")
+    except Exception:
+        return ""
+    page = re.sub(r"(?is)<(script|style|noscript|figure|figcaption|aside|header|footer|nav|form)\b.*?</\1>", " ", page)
+    m = re.search(r"(?is)<(article|main)\b.*?</\1>", page)
+    scope = m.group(0) if m else page
+    paras = []
+    for raw in re.findall(r"(?is)<p\b[^>]*>(.*?)</p>", scope):
+        text = strip_html(raw)
+        if len(text.split()) < 18 or SKIP_PARA.search(text):
+            continue
+        paras.append(text)
+        if sum(len(x.split()) for x in paras) >= 40:
+            break
+    return first_sentences(" ".join(paras), 48) if paras else ""
+
+
+def add_leads(sections, by_id, workers=8):
+    """Replace generic feed blurbs with each article's own opening, fetched in parallel."""
+    from concurrent.futures import ThreadPoolExecutor
+    picks = [st for sec in sections for st in sec["stories"]]
+    links = [by_id[st["id"]]["link"] for st in picks]
+    with ThreadPoolExecutor(workers) as pool:
+        leads = list(pool.map(lead_paragraph, links))
+    got = 0
+    for st, lead in zip(picks, leads):
+        if len(lead.split()) >= 15:
+            st["summary"] = lead
+            got += 1
+    log(f"  article openings: {got}/{len(picks)}")
 
 
 def first_sentences(text: str, max_words=38) -> str:
@@ -88,7 +157,7 @@ def curate_simple(profile, stories) -> dict:
         kw = sum(w for k, w in weights.items() if k in text)
         age = (now - s["published"]).total_seconds() / 3600 if s["published"] else 12
         has_summary = 6 if len(s["summary"]) > 40 else 0  # favour real articles over bare links
-        return kw * 10 + has_summary - age
+        return kw * 10 + has_summary + s.get("priority", 0) * 20 - age
 
     skip = [re.compile(x, re.I) for x in profile.get("curation", {}).get("skip", [])]
     keep = [s for s in stories if not any(rx.search(s["title"]) for rx in skip)]
@@ -212,7 +281,7 @@ def tides(cfg, day: dt.date) -> list[dict]:
 
 def market_series(ix) -> list[float]:
     try:
-        sym = urllib.parse.quote(ix["yahoo"])
+        sym = urllib.parse.quote(ix.get("yahoo") or ix["symbol"])
         data = get_json(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=1mo&interval=1d")
         closes = data["chart"]["result"][0]["indicators"]["quote"][0]["close"]
         closes = [c for c in closes if c is not None]
@@ -220,7 +289,7 @@ def market_series(ix) -> list[float]:
             return closes
     except Exception as exc:
         log(f"  ! yahoo {ix['name']}: {exc}")
-    sym = urllib.parse.quote(ix["stooq"])
+    sym = urllib.parse.quote(ix.get("stooq") or ix["symbol"].lower() + ".us")
     rows = http_get(f"https://stooq.com/q/d/l/?s={sym}&i=d").decode().strip().splitlines()[1:]
     return [float(r.split(",")[4]) for r in rows[-23:] if r.count(",") >= 4]
 
@@ -295,6 +364,8 @@ def main() -> int:
         plan = curate_simple(profile, stories)
 
     by_id = {s["id"]: s for s in stories}
+    if not (key and plan.get("lede")):  # free mode: use each article's own opening paragraph
+        safe("article openings", add_leads, plan.get("sections", []), by_id)
     plan_secs = {s["name"]: s for s in plan.get("sections", [])}
     sections = []
     for sec in profile["section"]:

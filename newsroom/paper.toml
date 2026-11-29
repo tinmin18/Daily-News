@@ -44,27 +44,33 @@ skip = [
 # How many stories each section gets (front page takes the first National and World story).
 [[section]]
 name = "National"
-stories = 14
+stories = 12
 front = 1
 feeds = [
   { name = "NPR", url = "https://feeds.npr.org/1003/rss.xml" },
   { name = "NPR", url = "https://feeds.npr.org/1001/rss.xml" },
-  { name = "NPR", url = "https://feeds.npr.org/1014/rss.xml" },
+  { name = "PBS NewsHour", url = "https://www.pbs.org/newshour/feeds/rss/nation" },
+  { name = "PBS NewsHour", url = "https://www.pbs.org/newshour/feeds/rss/politics" },
 ]
 
 [[section]]
 name = "World"
 stories = 4
 front = 1
-feeds = [ { name = "NPR", url = "https://feeds.npr.org/1004/rss.xml" } ]
+feeds = [
+  { name = "BBC", url = "https://feeds.bbci.co.uk/news/world/rss.xml" },
+  { name = "The Guardian", url = "https://www.theguardian.com/world/rss" },
+  { name = "PBS NewsHour", url = "https://www.pbs.org/newshour/feeds/rss/world" },
+]
 
 [[section]]
 name = "Santa Cruz County"
 stories = 3
+lookback_hours = 72   # local news moves slower
 feeds = [
-  { name = "Lookout Santa Cruz", url = "https://www.lookout.co/rss" },
-  { name = "Google News", url = "https://news.google.com/rss/search?q=%22Santa+Cruz+County%22+when:2d&hl=en-US&gl=US&ceid=US:en" },
-  { name = "Google News", url = "https://news.google.com/rss/search?q=%22San+Lorenzo+Valley%22+OR+%22Felton%2C+CA%22+OR+%22Boulder+Creek%22+OR+%22Ben+Lomond%22+OR+%22Scotts+Valley%22+when:7d&hl=en-US&gl=US&ceid=US:en" },
+  { name = "Lookout Santa Cruz", url = "https://lookout.co/latest-news", type = "links", pattern = "/story/", priority = 2 },
+  { name = "Lookout Santa Cruz", url = "https://www.lookout.co/rss", priority = 2 },
+  { name = "Google News", url = "https://news.google.com/rss/search?q=%22San+Lorenzo+Valley%22+OR+%22Felton%2C+CA%22+OR+%22Scotts+Valley%22+when:3d&hl=en-US&gl=US&ceid=US:en" },
 ]
 
 [[section]]
@@ -72,7 +78,7 @@ name = "Tech, Maker & Markets"
 stories = 6
 markets = true
 feeds = [
-  { name = "Google News", url = "https://news.google.com/rss/search?q=%22stock+market+today%22+OR+%22stocks+close%22+Dow+S%26P+when:1d&hl=en-US&gl=US&ceid=US:en", kind = "markets" },
+  { name = "Google News", url = "https://news.google.com/rss/search?q=%22Apple+stock%22+OR+%22Nvidia+stock%22+OR+AAPL+OR+NVDA+OR+%22Vanguard+Total+Stock%22+when:2d&hl=en-US&gl=US&ceid=US:en", kind = "markets" },
   { name = "Raspberry Pi", url = "https://www.raspberrypi.com/news/feed/" },
   { name = "Hackaday", url = "https://hackaday.com/blog/feed/" },
   { name = "CNX Software", url = "https://www.cnx-software.com/feed/" },
@@ -103,8 +109,9 @@ station = "46042"
 station = "9413745"   # Santa Cruz, Monterey Bay
 
 [conditions.markets]
+label = "Your stocks"
 indices = [
-  { name = "S&P 500", yahoo = "^GSPC", stooq = "^spx" },
-  { name = "Dow", yahoo = "^DJI", stooq = "^dji" },
-  { name = "Nasdaq", yahoo = "^IXIC", stooq = "^ndq" },
+  { name = "Apple", symbol = "AAPL" },
+  { name = "VTI", symbol = "VTI" },
+  { name = "Nvidia", symbol = "NVDA" },
 ]
