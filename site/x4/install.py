@@ -1,4 +1,4 @@
-# Installer for The Morning Edition on the Xteink X4.
+# Installer for The Morning Report on the Xteink X4.
 # Fetched and run by the one-line command in SETUP.md. It downloads every file
 # listed in manifest.json from the newsroom site and writes it to the X4's
 # flash, then restarts.
@@ -87,5 +87,5 @@ for i, name in enumerate(files, 1):
     makedirs("/" + name)
     get(BASE + "files/" + name, "/" + name)
     print("  [%d/%d] %s" % (i, len(files), name))
-print("All done. Restarting into The Morning Edition...")
+print("All done. Restarting into The Morning Report...")
 microcontroller.reset()
