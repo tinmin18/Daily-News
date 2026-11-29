@@ -125,6 +125,17 @@ SKIP_PARA = re.compile(r"(sign up|newsletter|subscribe|copyright|©|all rights r
                        r"this story (was|is)|editor's note|listen\b|\bpodcast\b|you can (read|listen))", re.I)
 
 
+JUNK_SENT = re.compile(r"(does not offer or accept|hide caption|toggle caption|image provided by|"
+                       r"\bis shown\b|\bare shown\b|\bpictured\b|\(ap photo|photo by|file photo|"
+                       r"^updated\b|^this article|^watch:|^listen:|^read more|has been updated)", re.I)
+
+
+def clean_sentences(text: str) -> str:
+    text = re.split(r"(?i)\b(?:hide|toggle) caption\b", text)[-1].strip()  # NPR: caption, credit, then story
+    parts = re.split(r"(?<=[.!?])\s+(?=[A-Z\u201c\"(])", text)
+    return " ".join(s for s in parts if not JUNK_SENT.search(s.strip())).strip()
+
+
 def lead_paragraph(url: str) -> str:
     """The article's opening paragraph(s), up to ~2 sentences. '' if not found."""
     if not url or "news.google.com" in url:
@@ -138,7 +149,7 @@ def lead_paragraph(url: str) -> str:
     scope = m.group(0) if m else page
     paras = []
     for raw in re.findall(r"(?is)<p\b[^>]*>(.*?)</p>", scope):
-        text = strip_html(raw)
+        text = clean_sentences(strip_html(raw))
         if len(text.split()) < 18 or SKIP_PARA.search(text):
             continue
         paras.append(text)
@@ -183,7 +194,7 @@ def curate_simple(profile, stories) -> dict:
         return kw * 10 + has_summary + s.get("priority", 0) * 20 - age
 
     skip = [re.compile(x, re.I) for x in profile.get("curation", {}).get("skip", [])]
-    keep = [s for s in stories if not any(rx.search(s["title"]) for rx in skip)]
+    keep = [s for s in stories if not any(rx.search(f"{s['title']} — {s['source']}") for rx in skip)]
     log(f"  free mode: skipped {len(stories) - len(keep)} fluff stories")
     sections = []
     for sec in profile["section"]:

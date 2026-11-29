@@ -28,6 +28,8 @@ skip = [
   "horoscope", "crossword", "recipe", "\\bdeals?\\b", "best .* to buy", "\\$10,000", "worth this much",
   "e-paper \\d", "epaper \\d", "morning news brief", "here's what", "things to know",
   "dementia", "risk of", "health tips",
+  "varsity", "maxpreps", "youtube", "trading signals", "stock analysis", "\\bcall \\(", "\\bput \\(",
+  "price target", "stock price, news, quote", "should you buy", "motley fool",
 ]
 
 [curation.keywords]
@@ -71,7 +73,6 @@ feeds = [
   # Lookout's latest news, via its WordPress API (same stories as lookout.co/latest-news)
   { name = "Lookout Santa Cruz", url = "https://lookout.co/wp-json/wp/v2/posts?per_page=30&_fields=title,link,date_gmt,excerpt", type = "wordpress", priority = 2 },
   { name = "Lookout Santa Cruz", url = "https://www.lookout.co/rss", priority = 2 },
-  { name = "Google News", url = "https://news.google.com/rss/search?q=%22San+Lorenzo+Valley%22+OR+%22Felton%2C+CA%22+OR+%22Scotts+Valley%22+when:3d&hl=en-US&gl=US&ceid=US:en" },
 ]
 
 [[section]]
@@ -79,7 +80,8 @@ name = "Tech, Maker & Markets"
 stories = 6
 markets = true
 feeds = [
-  { name = "Google News", url = "https://news.google.com/rss/search?q=%22Apple+stock%22+OR+%22Nvidia+stock%22+OR+AAPL+OR+NVDA+OR+%22Vanguard+Total+Stock%22+when:2d&hl=en-US&gl=US&ceid=US:en", kind = "markets" },
+  { name = "Yahoo Finance", url = "https://feeds.finance.yahoo.com/rss/2.0/headline?s=AAPL,NVDA,VTI&region=US&lang=en-US", kind = "markets" },
+  { name = "Google News", url = "https://news.google.com/rss/search?q=(Apple+OR+Nvidia)+stock+(site:cnbc.com+OR+site:reuters.com+OR+site:apnews.com+OR+site:marketwatch.com)+when:2d&hl=en-US&gl=US&ceid=US:en", kind = "markets" },
   { name = "Raspberry Pi", url = "https://www.raspberrypi.com/news/feed/" },
   { name = "Hackaday", url = "https://hackaday.com/blog/feed/" },
   { name = "CNX Software", url = "https://www.cnx-software.com/feed/" },
