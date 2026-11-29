@@ -61,6 +61,11 @@ def parse_links_page(html_bytes, page_url, pattern, source, section) -> list[dic
             published = dt.datetime(int(m[1]), int(m[2]), int(m[3]), 12, tzinfo=ZoneInfo("America/Los_Angeles"))
         out.append({"title": title, "link": url, "summary": "", "published": published,
                     "source": source, "section": section})
+    if not out:  # help diagnose a changed page layout
+        hrefs = re.findall(r'href=["\']([^"\']+)["\']', html_text)
+        log(f"  ? {source}: {len(html_text)} bytes, {len(hrefs)} links, none matched {pattern!r}; sample:")
+        for h in [h for h in hrefs if not h.startswith(("#", "javascript"))][20:45]:
+            log(f"      {h[:110]}")
     return out
 
 
