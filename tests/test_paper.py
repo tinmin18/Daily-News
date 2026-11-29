@@ -37,6 +37,12 @@ def fake(url, accept="*/*"):
     if "stooq" in url:
         rows = "\n".join(f"2026-11-{i:02d},1,1,1,{180 + i * 0.7:.2f},0" for i in range(1, 25))
         return ("Date,Open,High,Low,Close,Volume\n" + rows).encode()
+    if "wp-json" in url:
+        iso = (now - dt.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%S")
+        return json.dumps([{"title": {"rendered": "SLV braces for the first big storm of the season"}, "link": "https://lookout.co/slv-storm/",
+                            "date_gmt": iso, "excerpt": {"rendered": "<p>Forecasters expect two inches of rain in the San Lorenzo Valley by Monday.</p>"}},
+                           {"title": {"rendered": "Old post"}, "link": "https://lookout.co/old/", "date_gmt": "2020-01-01T00:00:00",
+                            "excerpt": {"rendered": ""}}]).encode()
     if "latest-news" in url:
         d = (now.astimezone()).strftime("%Y-%m-%d")
         return (f'<html><a href="/santa-cruz/news/story/{d}/slv-storm">SLV braces for the first big storm of the season</a>'

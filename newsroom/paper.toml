@@ -68,7 +68,8 @@ name = "Santa Cruz County"
 stories = 3
 lookback_hours = 72   # local news moves slower
 feeds = [
-  { name = "Lookout Santa Cruz", url = "https://lookout.co/latest-news", type = "links", pattern = "/story/", priority = 2 },
+  # Lookout's latest news, via its WordPress API (same stories as lookout.co/latest-news)
+  { name = "Lookout Santa Cruz", url = "https://lookout.co/wp-json/wp/v2/posts?per_page=30&_fields=title,link,date_gmt,excerpt", type = "wordpress", priority = 2 },
   { name = "Lookout Santa Cruz", url = "https://www.lookout.co/rss", priority = 2 },
   { name = "Google News", url = "https://news.google.com/rss/search?q=%22San+Lorenzo+Valley%22+OR+%22Felton%2C+CA%22+OR+%22Scotts+Valley%22+when:3d&hl=en-US&gl=US&ceid=US:en" },
 ]

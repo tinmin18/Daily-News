@@ -69,6 +69,22 @@ def parse_links_page(html_bytes, page_url, pattern, source, section) -> list[dic
     return out
 
 
+def parse_wordpress(raw, source, section) -> list[dict]:
+    """Posts from a WordPress site's REST API (wp-json/wp/v2/posts)."""
+    out = []
+    for post in json.loads(raw):
+        title = strip_html(post.get("title", {}).get("rendered", ""))
+        if not title:
+            continue
+        published = None
+        if post.get("date_gmt"):
+            published = dt.datetime.fromisoformat(post["date_gmt"]).replace(tzinfo=dt.timezone.utc)
+        out.append({"title": title, "link": post.get("link", ""),
+                    "summary": strip_html(post.get("excerpt", {}).get("rendered", ""))[:600],
+                    "published": published, "source": source, "section": section})
+    return out
+
+
 def gather(profile, now_utc) -> list[dict]:
     out, seen = [], set()
     for sec in profile["section"]:
@@ -77,7 +93,9 @@ def gather(profile, now_utc) -> list[dict]:
         for feed in sec["feeds"]:
             try:
                 raw = http_get(feed["url"], "text/html, application/rss+xml, application/atom+xml, */*")
-                if feed.get("type") == "links":
+                if feed.get("type") == "wordpress":
+                    items = parse_wordpress(raw, feed["name"], sec["name"])
+                elif feed.get("type") == "links":
                     items = parse_links_page(raw, feed["url"], feed.get("pattern", "/story/"), feed["name"], sec["name"])
                 else:
                     items = parse_feed(raw, feed["name"], sec["name"])
