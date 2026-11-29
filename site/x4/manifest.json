@@ -1,0 +1,23 @@
+{
+ "files": [
+  "lib/adafruit_bitmap_font/__init__.py",
+  "lib/adafruit_bitmap_font/bdf.mpy",
+  "lib/adafruit_bitmap_font/bitmap_font.mpy",
+  "lib/adafruit_bitmap_font/glyph_cache.mpy",
+  "lib/adafruit_bitmap_font/lvfontbin.mpy",
+  "lib/adafruit_bitmap_font/pcf.mpy",
+  "lib/adafruit_bitmap_font/ttf.mpy",
+  "lib/adafruit_connection_manager.mpy",
+  "lib/adafruit_display_text/__init__.mpy",
+  "lib/adafruit_display_text/bitmap_label.mpy",
+  "lib/adafruit_display_text/label.mpy",
+  "lib/adafruit_display_text/outlined_label.mpy",
+  "lib/adafruit_display_text/scrolling_label.mpy",
+  "lib/adafruit_display_text/text_box.mpy",
+  "lib/adafruit_requests.mpy",
+  "lib/adafruit_ticks.mpy",
+  "lib/adafruit_xteink_x4.mpy",
+  "boot.py",
+  "code.py"
+ ]
+}
