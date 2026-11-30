@@ -27,6 +27,8 @@ PAPER_URL = os.getenv("PAPER_URL", "https://tinmin18.github.io/Daily-News/paper"
 DIR = "/paper"
 IDLE_SECONDS = 120          # awake time after the last button press
 WIFI_TIMEOUT = 12           # seconds to look for Wi-Fi after a button wake
+HTTP_TIMEOUT = 20           # seconds before a stalled download is retried
+PAGE_TRIES = 3
 RETRY_SECONDS = 60 * 60     # when the paper isn't ready or Wi-Fi fails
 MAX_RETRIES = 4
 
@@ -210,7 +212,7 @@ def update(wifi_timeout=None):
     pool = socketpool.SocketPool(wifi.radio)
     session = adafruit_requests.Session(pool, ssl.create_default_context())
 
-    r = session.get(PAPER_URL + "/paper.json?t=%d" % int(time.monotonic()))
+    r = session.get(PAPER_URL + "/paper.json?t=%d" % int(time.monotonic()), timeout=HTTP_TIMEOUT)
     try:
         if r.status_code != 200:
             raise OSError("paper.json HTTP %d" % r.status_code)
@@ -236,25 +238,48 @@ def update(wifi_timeout=None):
     names = [str(i) for i in range(1, meta["pages"] + 1)]
     if meta.get("sleep"):
         names.append("sleep")
+    # download everything to .tmp first; only swap in the new paper once every page arrived
+    version = meta.get("generated", meta["id"])
     for i in names:
-        gc.collect()
         tmp = "%s/%s.tmp" % (DIR, i)
-        r = session.get("%s/%s.bmp?v=%s" % (PAPER_URL, i, meta.get("generated", meta["id"])))
-        try:
-            if r.status_code != 200:
-                raise OSError("page %s HTTP %d" % (i, r.status_code))
-            with open(tmp, "wb") as f:
-                for chunk in r.iter_content(chunk_size=2048):
-                    f.write(chunk)
-        finally:
-            r.close()
+        for attempt in range(1, PAGE_TRIES + 1):
+            gc.collect()
+            try:
+                got = 0
+                r = session.get("%s/%s.bmp?v=%s" % (PAPER_URL, i, version), timeout=HTTP_TIMEOUT)
+                try:
+                    if r.status_code != 200:
+                        raise OSError("page %s HTTP %d" % (i, r.status_code))
+                    with open(tmp, "wb") as f:
+                        for chunk in r.iter_content(chunk_size=2048):
+                            f.write(chunk)
+                            got += len(chunk)
+                finally:
+                    try:
+                        r.close()
+                    except Exception:
+                        pass
+                if got < 40000:   # a full page is ~48 KB
+                    raise OSError("page %s cut short (%d bytes)" % (i, got))
+                log("page", i, "downloaded")
+                break
+            except Exception as exc:
+                log("  page %s try %d failed: %r" % (i, attempt, exc))
+                if attempt == PAGE_TRIES:
+                    for j in names:   # leave the old paper untouched
+                        try:
+                            os.remove("%s/%s.tmp" % (DIR, j))
+                        except OSError:
+                            pass
+                    raise
+                time.sleep(2)
+    for i in names:
         final = "%s/%s.bmp" % (DIR, i)
         try:
             os.remove(final)
         except OSError:
             pass
-        os.rename(tmp, final)
-        log("page", i, "saved")
+        os.rename("%s/%s.tmp" % (DIR, i), final)
     # drop leftover pages from a longer edition
     n = meta["pages"] + 1
     while True:

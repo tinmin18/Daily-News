@@ -98,8 +98,15 @@ def makedirs(path):
 
 manifest = json.loads(get(BASE + "manifest.json"))
 files = manifest["files"]
+sizes = manifest.get("sizes", {})
 print("Installing %d files..." % len(files))
 for i, name in enumerate(files, 1):
+    try:
+        if name in sizes and os.stat("/" + name)[6] == sizes[name] and name not in ("code.py", "boot.py"):
+            print("  [%d/%d] %s (already up to date)" % (i, len(files), name))
+            continue
+    except OSError:
+        pass
     makedirs("/" + name)
     get(BASE + "files/" + name, "/" + name)
     print("  [%d/%d] %s" % (i, len(files), name))
