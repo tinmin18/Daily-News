@@ -135,7 +135,7 @@ SKIP_PARA = re.compile(r"(sign up|newsletter|subscribe|copyright|©|all rights r
                        r"this story (was|is)|editor's note|listen\b|\bpodcast\b|you can (read|listen))", re.I)
 
 
-JUNK_SENT = re.compile(r"(does not offer or accept|anyone who makes such an offer|not an npr employee|hide caption|toggle caption|image provided by|"
+JUNK_SENT = re.compile(r"(this post is updated|last updated at|it was last updated|does not offer or accept|anyone who makes such an offer|not an npr employee|hide caption|toggle caption|image provided by|"
                        r"\bis shown\b|\bare shown\b|\bpictured\b|\(ap photo|photo by|file photo|"
                        r"^updated\b|^this article|^watch:|^listen:|^read more|has been updated)", re.I)
 
@@ -168,7 +168,7 @@ def lead_paragraph(url: str, html_text: str = "", sentences: int = 3, words: int
         paras.append(text)
         if sum(len(x.split()) for x in paras) >= words:
             break
-    return take_sentences(" ".join(paras), sentences, words + 20) if paras else ""
+    return take_sentences(" ".join(paras), sentences, words + 10) if paras else ""
 
 
 def take_sentences(text: str, max_sentences: int, max_words: int) -> str:

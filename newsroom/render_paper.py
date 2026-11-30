@@ -197,14 +197,15 @@ def _draw_story(draw, y, st, width, small=False) -> int:
 
 
 def _fill(draw, y, bottom, stories, small=False) -> tuple[int, list]:
-    """Place stories top-down until the box is full. Returns (y, leftover)."""
+    """Place stories top-down; a story too tall for the space left is held for the next page."""
     width = W - 2 * M
-    i = 0
-    while i < len(stories) and y + _story_height(draw, stories[i], width, small) <= bottom:
-        y = _draw_story(draw, y, stories[i], width, small)
-        i += 1
-    return y, stories[i:]
-
+    left = []
+    for st in stories:
+        if y + _story_height(draw, st, width, small) <= bottom:
+            y = _draw_story(draw, y, st, width, small)
+        else:
+            left.append(st)
+    return y, left
 
 
 # ----------------------------------------------------------------------------- icons & graphics
@@ -507,7 +508,7 @@ def _front(paper) -> Image.Image:
         y += 12
 
     # top stories with summaries fill the rest of the page
-    stories = paper.get("front_stories") or []
+    stories = [dict(s, lines=min(s.get("lines", 4), 5)) for s in (paper.get("front_stories") or [])]
     if stories:
         d.text((M, y), "TOP STORIES", font=F["kicker"], fill=0)
         y += _lh(F["kicker"]) + 4
