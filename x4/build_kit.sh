@@ -37,7 +37,10 @@ cp x4/install.py "$OUT/install.py"
 ( cd "$OUT/files" && { find lib -type f | sort; echo boot.py; echo code.py; } ) > "$WORK/list"
 python3 - "$WORK/list" "$OUT/manifest.json" <<'PY'
 import json, sys
+import os
 files = [l.strip() for l in open(sys.argv[1]) if l.strip()]
-json.dump({"files": files}, open(sys.argv[2], "w"), indent=1)
+base = os.path.join(os.path.dirname(sys.argv[2]), "files")
+sizes = {f: os.path.getsize(os.path.join(base, f)) for f in files}
+json.dump({"files": files, "sizes": sizes}, open(sys.argv[2], "w"), indent=1)
 print(len(files), "files in manifest")
 PY
