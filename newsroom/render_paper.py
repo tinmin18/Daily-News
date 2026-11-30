@@ -418,10 +418,10 @@ def _conditions(img, d, y, paper) -> int:
         lines.append((w.get("today", ""), F["small"]))
         if w.get("tonight"):
             lines.append(("Tonight: " + w["tonight"], F["small"]))
-        r1 = max(r1, panel(0, y, icon_weather(weather_kind(w.get("today", ""))), "Felton today", lines))
+        r1 = max(r1, panel(0, y, icon_weather(weather_kind(w.get("today", ""))), w.get("label", "Felton today"), lines))
     if paper.get("sun"):
         rise, sset = paper["sun"]
-        r1 = max(r1, panel(1, y, icon_sunrise(), "Sun", [(f"Rise  {rise}", F["head_s"]),
+        r1 = max(r1, panel(1, y, icon_sunrise(), paper.get("sun_label", "Sun"), [(f"Rise  {rise}", F["head_s"]),
                                                         (f"Set  {sset}", F["head_s"])]))
     y = r1 + 8
     d.line([(M, y - 4), (W - M, y - 4)], fill=0, width=1)
@@ -434,7 +434,7 @@ def _conditions(img, d, y, paper) -> int:
     tides = paper.get("tides")
     if tides:
         x = xs[1]
-        d.text((x, y + 4), "SANTA CRUZ TIDES", font=F["kicker"], fill=0)
+        d.text((x, y + 4), paper.get("tides_label", "Santa Cruz tides").upper(), font=F["kicker"], fill=0)
         cy = y + 4 + _lh(F["kicker"]) + 2
         chart = tide_chart(tides, colw, 46)
         small = chart.resize((colw, 46), Image.LANCZOS)
@@ -455,9 +455,9 @@ def _conditions(img, d, y, paper) -> int:
     return y + 12
 
 
-def _markets(img, d, y, markets, label="Your stocks") -> int:
+def _markets(img, d, y, markets, label="Your stocks  ·  last close") -> int:
     """Ticker strip: name, last price, change, 1-month sparkline."""
-    d.text((M, y), f"{label.upper()}  ·  LAST CLOSE", font=F["kicker"], fill=0)
+    d.text((M, y), label.upper(), font=F["kicker"], fill=0)
     y += _lh(F["kicker"]) + 4
     n = len(markets)
     colw = (W - 2 * M - (n - 1) * 10) // max(n, 1)
@@ -550,7 +550,8 @@ def _inside_pages(paper) -> list[tuple[Image.Image, str]]:
                 label = name if n == 0 else f"{name} (continued)"
                 y = _section_head(d, 14, label)
                 if n == 0 and by_name[name].get("markets"):
-                    y = _markets(img, d, y, by_name[name]["markets"])
+                    y = _markets(img, d, y, by_name[name]["markets"],
+                                 by_name[name].get("markets_label", "Your stocks  ·  last close"))
                 _, stories = _fill(d, y, H - FOOT - 8, stories)
                 pages.append((img, name))
     return pages
@@ -587,7 +588,12 @@ def render_cover(paper) -> Image.Image:
         y += _lh(f2)
     w = paper.get("weather")
     if w:
-        y += 50
+        y += 34
+        lbl = w.get("label", "").replace("Felton ", "").upper()
+        if lbl:
+            kf = F["kicker"]
+            d.text(((W - d.textlength(lbl, font=kf)) / 2, y), lbl, font=kf, fill=0)
+        y += 18
         icon = icon_weather(weather_kind(w.get("today", "")), size=72)
         temps = " / ".join(v for v in (w.get("high") and f"{w['high']}°", w.get("low") and f"{w['low']}°") if v)
         tf = _f("Caladea-Bold.ttf", 40)

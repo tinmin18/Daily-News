@@ -304,12 +304,19 @@ def get_json(url, accept="application/json"):
     return json.loads(http_get(url, accept))
 
 
-def weather(cfg) -> dict:
+def weather(cfg, tomorrow=False, today_date=None) -> dict:
     pts = get_json(f"https://api.weather.gov/points/{cfg['lat']},{cfg['lon']}", "application/geo+json")
     periods = get_json(pts["properties"]["forecast"], "application/geo+json")["properties"]["periods"]
+    if tomorrow:
+        # tonight's low, then tomorrow's daytime forecast
+        night = next((p for p in periods if not p["isDaytime"]), None)
+        day = next((p for p in periods if p["isDaytime"] and (today_date is None
+                    or p.get("startTime", "")[:10] > today_date.isoformat())), periods[0])
+        return {"label": "Felton tomorrow", "today": day["shortForecast"], "high": day["temperature"],
+                "tonight": night["shortForecast"] if night else "", "low": night["temperature"] if night else None}
     day = next((p for p in periods if p["isDaytime"]), periods[0])
     night = next((p for p in periods if not p["isDaytime"] and p["number"] > day["number"]), None)
-    return {"today": day["shortForecast"], "high": day["temperature"],
+    return {"label": "Felton today", "today": day["shortForecast"], "high": day["temperature"],
             "tonight": night["shortForecast"] if night else "", "low": night["temperature"] if night else None}
 
 
@@ -385,12 +392,44 @@ def safe(label, fn, *a):
 
 # --------------------------------------------------------------------------- main
 
+def _hm(s):
+    h, m = (int(x) for x in s.split(":"))
+    return h * 60 + m
+
+
+def pick_edition(profile, now_local, forced=None) -> dict:
+    eds = profile.get("edition") or [{"name": "Morning", "starts": "00:00", "wake": profile["paper"].get("wake_time", "06:15")}]
+    if forced:
+        return next(e for e in eds if e["name"].lower() == forced.lower())
+    mins = now_local.hour * 60 + now_local.minute
+    current = eds[0]
+    for e in eds:
+        if _hm(e["starts"]) <= mins:
+            current = e
+    return current
+
+
 def next_wake_utc(profile, now_local: dt.datetime) -> dt.datetime:
-    hh, mm = (int(x) for x in profile["paper"].get("wake_time", "06:20").split(":"))
-    nxt = now_local.replace(hour=hh, minute=mm, second=0, microsecond=0)
-    if nxt <= now_local + dt.timedelta(minutes=30):
-        nxt += dt.timedelta(days=1)
-    return nxt.astimezone(dt.timezone.utc)
+    """The next time any edition's X4 wake-up comes round (at least 30 minutes away)."""
+    eds = profile.get("edition") or [{"wake": profile["paper"].get("wake_time", "06:15")}]
+    cands = []
+    for day in (0, 1):
+        for e in eds:
+            m = _hm(e["wake"])
+            t = (now_local + dt.timedelta(days=day)).replace(hour=m // 60, minute=m % 60, second=0, microsecond=0)
+            if t > now_local + dt.timedelta(minutes=30):
+                cands.append(t)
+    return min(cands).astimezone(dt.timezone.utc)
+
+
+def load_history(out: Path, today: str) -> dict:
+    try:
+        h = json.loads((out / "history.json").read_text())
+        if h.get("date") == today:
+            return h
+    except (OSError, ValueError):
+        pass
+    return {"date": today, "seen": []}
 
 
 def main() -> int:
@@ -398,6 +437,7 @@ def main() -> int:
     ap.add_argument("--profile", default=str(Path(__file__).with_name("paper.toml")))
     ap.add_argument("--out", default="site")
     ap.add_argument("--no-ai", action="store_true")
+    ap.add_argument("--edition", help="force an edition (Morning, Afternoon, Evening)")
     args = ap.parse_args()
 
     profile = tomllib.loads(Path(args.profile).read_text())
@@ -405,6 +445,13 @@ def main() -> int:
     now_utc = dt.datetime.now(dt.timezone.utc)
     now = now_utc.astimezone(tz)
     cond = profile.get("conditions", {})
+    edition = pick_edition(profile, now, args.edition)
+    ahead = bool(edition.get("tomorrow"))           # evening: tomorrow's weather, tides and sun
+    day_for = now.date() + dt.timedelta(days=1 if ahead else 0)
+    out = Path(args.out) / "paper"
+    history = load_history(out, now.date().isoformat())
+    log(f"Edition: {edition['name']} ({'tomorrow' if ahead else 'today'}'s conditions); "
+        f"{len(history['seen'])} stories already ran today")
 
     log("Fetching feeds…")
     stories = gather(profile, now_utc)
@@ -413,13 +460,13 @@ def main() -> int:
         return 1
 
     log("Conditions…")
-    wx = safe("weather", weather, cond["weather"]) if "weather" in cond else None
+    wx = safe("weather", weather, cond["weather"], ahead, now.date()) if "weather" in cond else None
     by = safe("buoy", buoy, cond["buoy"]) if "buoy" in cond else None
-    td = safe("tides", tides, cond["tides"], now.date()) if "tides" in cond else None
+    td = safe("tides", tides, cond["tides"], day_for) if "tides" in cond else None
     mk = safe("markets", markets, cond["markets"]) if "markets" in cond else None
     sun = None
     if "weather" in cond:
-        r, s = sunrise_sunset(now.date(), cond["weather"]["lat"], cond["weather"]["lon"], str(tz))
+        r, s = sunrise_sunset(day_for, cond["weather"]["lat"], cond["weather"]["lon"], str(tz))
         sun = (clock(r), clock(s))
 
     plan = None
@@ -427,6 +474,9 @@ def main() -> int:
     if key and not args.no_ai:
         log(f"Curating {len(stories)} candidates with Claude…")
         plan = safe("claude", curate_claude, profile, stories, key)
+    for s in stories:
+        if s["link"] in history["seen"]:
+            s["priority"] = s.get("priority", 0) - 3      # ran earlier today: sink, don't drop
     if not plan:
         plan = curate_simple(profile, stories)
 
@@ -444,10 +494,14 @@ def main() -> int:
                          "source": by_id[p["id"]]["source"],
                          "lines": sec.get("summary_lines", 4)} for p in picked],
             "markets": mk if sec.get("markets") else None,
+            "markets_label": "Your stocks  ·  today's close" if ahead else "Your stocks  ·  last close",
         })
+        history["seen"] += [by_id[p["id"]]["link"] for p in picked if by_id[p["id"]]["link"]]
 
     paper = {
-        "title": profile["paper"].get("title", "The Morning Report"),
+        "title": f"The {edition['name']} Report",
+        "sun_label": "Sun tomorrow" if ahead else "Sun",
+        "tides_label": "Tides tomorrow" if ahead else "Santa Cruz tides",
         "date": now, "updated": clock(now), "place": profile["paper"].get("place", ""),
         "weather": wx, "sun": sun, "buoy": by, "tides": td,
         "lede": plan.get("lede", ""),
@@ -458,8 +512,8 @@ def main() -> int:
     cover = render_cover(paper)
     pages = render(paper)
 
-    out = Path(args.out) / "paper"
     out.mkdir(parents=True, exist_ok=True)
+    (out / "history.json").write_text(json.dumps({"date": history["date"], "seen": sorted(set(history["seen"]))}))
     for old in out.glob("*.bmp"):
         old.unlink()
     for i, pg in enumerate(pages, 1):
@@ -470,7 +524,8 @@ def main() -> int:
         sheet.paste(pg.convert("L"), (10 + i * 490, 10))
     sheet.save(out / "preview.png")
     meta = {
-        "id": now.strftime("%Y-%m-%d"),
+        "id": now.strftime("%Y-%m-%d-") + edition["name"].lower(),
+        "edition": edition["name"],
         "pages": len(pages),
         "sleep": "sleep.bmp",
         "sections": paper.get("section_pages", [1]),

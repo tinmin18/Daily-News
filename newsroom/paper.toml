@@ -1,14 +1,29 @@
 # The Morning Report - profile for the X4 paper. Edit freely.
 
 [paper]
-title = "The Morning Report"
 place = "Felton, CA"
 timezone = "America/Los_Angeles"
 lookback_hours = 30
 # Axios topic tags that send a story to World instead of National
 world_pattern = "(?<!\\w)(world|global|foreign|international|ukraine|ukrainian|russia|russian|putin|kremlin|china|chinese|beijing|xi jinping|taiwan|japan|korea|india|pakistan|israel|israeli|gaza|hamas|hezbollah|lebanon|iran|syria|saudi|yemen|europe|european|e\\.u\\.|nato|u\\.n\\.|united nations|britain|british|u\\.k\\.|london|france|french|paris|germany|german|italy|spain|poland|zelensky|netanyahu|mexico|mexican|canada|canadian|venezuela|brazil|argentina|africa|sudan|haiti|australia|asia|middle east|latin america)(?!\\w)"
-# The X4 wakes to fetch the new paper at this local time (after the daily build).
-wake_time = "06:15"
+
+# Three editions a day. `starts` = local time from which a build counts as that edition;
+# `wake` = when the X4 wakes to fetch it (the GitHub job runs about an hour earlier).
+[[edition]]
+name = "Morning"
+starts = "00:00"
+wake = "06:15"
+
+[[edition]]
+name = "Afternoon"
+starts = "10:30"
+wake = "12:15"
+
+[[edition]]
+name = "Evening"
+starts = "15:00"
+wake = "17:15"
+tomorrow = true     # tomorrow's weather, tides and sunrise
 
 [curation]
 model = "claude-sonnet-5-5"

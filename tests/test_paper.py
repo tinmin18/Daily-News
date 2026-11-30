@@ -83,7 +83,8 @@ def fake(url, accept="*/*"):
 bp.http_get = fake
 import build_edition; build_edition.http_get = fake
 out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/papertest")
-sys.argv = ["build_paper.py", "--out", str(out), "--no-ai"]
+import os as _os
+sys.argv = ["build_paper.py", "--out", str(out), "--no-ai"] + (["--edition", _os.environ["EDITION"]] if _os.environ.get("EDITION") else [])
 rc = bp.main()
 meta = json.loads((out / "paper" / "paper.json").read_text())
 print("rc", rc, meta)
