@@ -33,6 +33,7 @@
   "lib/report.mpy",
   "lib/setup_mode.mpy",
   "boot.py",
+  "safemode.py",
   "code.py"
  ],
  "sizes": {
@@ -69,6 +70,7 @@
   "lib/report.mpy": 9686,
   "lib/setup_mode.mpy": 4296,
   "boot.py": 417,
+  "safemode.py": 536,
   "code.py": 108
  }
 }
