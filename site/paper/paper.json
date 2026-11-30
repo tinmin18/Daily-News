@@ -5,12 +5,13 @@
   "sections": [
     1,
     2,
+    6,
     7,
     8
   ],
-  "generated": "2026-11-30T07:06:39-08:00",
+  "generated": "2026-11-30T07:08:10-08:00",
   "next_wake_utc": "2026-12-01T14:15:00Z",
-  "generated_local": "Mon Nov 30, 7:06 am",
+  "generated_local": "Mon Nov 30, 7:08 am",
   "utc_offset_hours": -8,
   "next_wake_local": "Tue 6:15 am"
 }
