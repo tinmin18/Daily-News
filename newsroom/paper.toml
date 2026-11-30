@@ -6,7 +6,7 @@ place = "Felton, CA"
 timezone = "America/Los_Angeles"
 lookback_hours = 30
 # Axios topic tags that send a story to World instead of National
-world_pattern = "world|international|china|russia|ukraine|israel|middle east|europe|asia|africa|latin america|canada|mexico|iran|gaza"
+world_pattern = "(?<!\\w)(world|global|foreign|international|ukraine|ukrainian|russia|russian|putin|kremlin|china|chinese|beijing|xi jinping|taiwan|japan|korea|india|pakistan|israel|israeli|gaza|hamas|hezbollah|lebanon|iran|syria|saudi|yemen|europe|european|e\\.u\\.|nato|u\\.n\\.|united nations|britain|british|u\\.k\\.|london|france|french|paris|germany|german|italy|spain|poland|zelensky|netanyahu|mexico|mexican|canada|canadian|venezuela|brazil|argentina|africa|sudan|haiti|australia|asia|middle east|latin america)(?!\\w)"
 # The X4 wakes to fetch the new paper at this local time (after the daily build).
 wake_time = "06:15"
 
@@ -50,10 +50,11 @@ skip = [
 name = "National"
 stories = 12
 front = 1
-lookback_hours = 36
+lookback_hours = 48
 feeds = [
   # Axios top stories; world-tagged ones go to the World section
   { name = "Axios", url = "https://api.axios.com/feed/top/", world_to = "World" },
+  { name = "Axios", url = "https://api.axios.com/feed/audience/national", world_to = "World" },
 ]
 
 [[section]]

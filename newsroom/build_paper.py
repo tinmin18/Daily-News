@@ -106,7 +106,8 @@ def gather(profile, now_utc) -> list[dict]:
                 rx = re.compile(profile["paper"].get("world_pattern", "world"), re.I)
                 n_w = 0
                 for it in items:
-                    if any(rx.search(c) for c in it.get("categories", [])):
+                    text = " ".join(it.get("categories", []) + [it["title"], it["summary"][:300]])
+                    if rx.search(text):
                         it["section"] = feed["world_to"]
                         n_w += 1
                 cats = sorted({c for it in items for c in it.get("categories", [])})
