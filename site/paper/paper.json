@@ -1,15 +1,15 @@
 {
   "id": "2026-11-29",
-  "pages": 4,
+  "pages": 5,
   "sleep": "sleep.bmp",
   "sections": [
     1,
     2,
-    3,
-    4
+    4,
+    5
   ],
-  "generated": "2026-11-29T18:37:22-08:00",
+  "generated": "2026-11-29T18:38:32-08:00",
   "next_wake_utc": "2026-11-30T14:15:00Z",
-  "generated_local": "Sun Nov 29, 6:37 pm",
+  "generated_local": "Sun Nov 29, 6:38 pm",
   "next_wake_local": "Mon 6:15 am"
 }
