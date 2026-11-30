@@ -166,16 +166,8 @@ def wifi_setup(meta, g):
         return False
     remember_network(result["ssid"], result["password"])
     note("wifi added: %s" % result["ssid"][:16], meta)
-    show_message("Joining Wi-Fi", result["ssid"])
-    try:
-        update(wifi_timeout=20)
-        show_message("Connected", "Joined %s" % result["ssid"])
-        time.sleep(2)
-        return True
-    except Exception as exc:
-        log("after setup:", repr(exc))
-        show_message("Couldn't join", "%s\nCheck the password and try again." % result["ssid"])
-        time.sleep(3)
-        return False
-
-
+    show_message("Joining Wi-Fi", "%s\n\nRestarting to fetch the paper..." % result["ssid"])
+    # a clean restart joins the new network with all memory free
+    import microcontroller
+    microcontroller.on_next_reset(microcontroller.RunMode.NORMAL)
+    microcontroller.reset()

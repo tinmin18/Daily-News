@@ -172,23 +172,24 @@ def show_status(meta):
         lines.append("Battery   %d%%  (%.2f V)" % (int(battery.percentage), battery.volts))
     except Exception:
         lines.append("Battery   unknown")
-    ssid = os.getenv("CIRCUITPY_WIFI_SSID") or "?"
-    rssi = None
+    ssid, rssi, state = None, None, "in range"
     try:
         if wifi.radio.connected:
-            rssi = wifi.radio.ap_info.rssi
+            ssid, rssi, state = wifi.radio.ap_info.ssid, wifi.radio.ap_info.rssi, "connected"
         else:
-            for n in wifi.radio.start_scanning_networks():
-                if n.ssid == ssid:
-                    rssi = n.rssi if rssi is None else max(rssi, n.rssi)
-            wifi.radio.stop_scanning_networks()
+            seen = scan_networks()
+            known = [s for s in known_networks() if s in seen]
+            if known:
+                ssid = max(known, key=lambda s: seen[s])
+                rssi = seen[ssid]
     except Exception as exc:
         log("scan:", exc)
-    lines.append("Wi-Fi     %s" % ssid[:22])
-    if rssi is None:
-        lines.append("Signal    not found")
+    if ssid:
+        lines.append("Wi-Fi     %s" % ssid[:22])
+        lines.append("Signal    %d dBm  (%s, %s)" % (rssi, signal_label(rssi), state))
     else:
-        lines.append("Signal    %d dBm  (%s)" % (rssi, signal_label(rssi)))
+        lines.append("Wi-Fi     no known network here")
+    lines.append("Saved     %d network(s)" % len(known_networks()))
     if meta:
         lines.append("Paper     %s" % meta.get("generated_local", meta.get("id", "?")))
         lines.append("Next      %s" % meta.get("next_wake_local", "tomorrow morning"))
@@ -397,6 +398,9 @@ def update(wifi_timeout=None):
 
 # ----------------------------------------------------------------------------- Wi-Fi setup
 
+SETUP_FLAG = DIR + "/setup.flag"
+
+
 def wifi_setup(meta):
     """Load the setup module only when needed, then free it again."""
     import sys
@@ -499,11 +503,17 @@ def read_pages(meta, start_page=1):
                 last = time.monotonic()
                 on_status = False
                 if held >= 1.0:
+                    # restart into setup mode so it has the whole memory to itself
+                    show_message("Wi-Fi setup", "Restarting into setup...")
+                    try:
+                        with open(SETUP_FLAG, "w") as f:
+                            f.write("1")
+                    except OSError as exc:
+                        log("flag:", exc)
                     release(buttons)
-                    if wifi_setup(meta):
-                        meta = load_meta()
-                        page = 1
-                    buttons = InputManager()
+                    import microcontroller
+                    microcontroller.on_next_reset(microcontroller.RunMode.NORMAL)
+                    microcontroller.reset()
                 show_page(page)
                 continue
             if rel != "status":
@@ -577,6 +587,21 @@ def main():
     log("wake:", "button" if by_button else ("first boot" if first_boot else "timer"))
     if first_boot:
         alarm.sleep_memory[1] = 0
+
+    # asked for Wi-Fi setup: run it first, on a clean start
+    want_setup = False
+    try:
+        os.stat(SETUP_FLAG)
+        os.remove(SETUP_FLAG)
+        want_setup = True
+    except OSError:
+        pass
+    if want_setup:
+        wifi_setup(meta)            # restarts by itself after a network is saved
+        if have_pages(meta):        # cancelled or timed out: back to reading
+            show_page(1)
+            read_pages(meta)
+        sleep_until_next(meta)
 
     if by_button or first_boot:
         # show what we have right away, then look for a fresher paper
