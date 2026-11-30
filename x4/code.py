@@ -29,8 +29,9 @@ IDLE_SECONDS = 120          # awake time after the last button press
 WIFI_TIMEOUT = 12           # seconds to look for Wi-Fi after a button wake
 HTTP_TIMEOUT = 20           # seconds before a stalled download is retried
 PAGE_TRIES = 3
-RETRY_SECONDS = 60 * 60     # when the paper isn't ready or Wi-Fi fails
-MAX_RETRIES = 4
+RETRY_SECONDS = 20 * 60     # when the paper isn't ready or Wi-Fi fails
+MAX_RETRIES = 6
+MORNING_TRIES = 3           # attempts on a timer wake, a minute apart
 
 display = board.DISPLAY
 display.rotation = 270      # portrait, 480 x 800
@@ -83,6 +84,41 @@ def parse_iso_utc(s):
 
 def clock_ok():
     return time.localtime().tm_year >= 2025
+
+
+def now_label(meta=None):
+    if not clock_ok():
+        return "time?"
+    off = (meta or {}).get("utc_offset_hours", -8)
+    t = time.localtime(time.time() + off * 3600)
+    h = t.tm_hour % 12 or 12
+    return "%s %d:%02d%s" % (("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[t.tm_wday], h, t.tm_min,
+                             "am" if t.tm_hour < 12 else "pm")
+
+
+def note(event, meta=None):
+    """Keep a short history of wakes and updates on flash (shown on the Status page)."""
+    line = "%s  %s" % (now_label(meta), event)
+    log("note:", line)
+    try:
+        try:
+            with open(DIR + "/wakes.txt") as f:
+                lines = [l.rstrip("\n") for l in f][-7:]
+        except OSError:
+            lines = []
+        lines.append(line[:38])
+        with open(DIR + "/wakes.txt", "w") as f:
+            f.write("\n".join(lines) + "\n")
+    except OSError as exc:
+        log("note failed:", exc)
+
+
+def recent_notes(n=4):
+    try:
+        with open(DIR + "/wakes.txt") as f:
+            return [l.rstrip("\n") for l in f][-n:]
+    except OSError:
+        return []
 
 
 # ----------------------------------------------------------------------------- screen
@@ -156,7 +192,12 @@ def show_status(meta):
     if meta:
         lines.append("Paper     %s" % meta.get("generated_local", meta.get("id", "?")))
         lines.append("Next      %s" % meta.get("next_wake_local", "tomorrow morning"))
-    show_message("Status", "\n".join(lines) + "\n\nAny button: back to reading\nHold Confirm: update now", left=True)
+    hist = recent_notes()
+    if hist:
+        lines.append("")
+        lines.append("Recent:")
+        lines.extend("  " + h for h in hist)
+    show_message("Status", "\n".join(lines) + "\n\nAny button: back\nHold Confirm: update now", left=True)
 
 
 def show_message(title, body, left=False):
@@ -409,7 +450,7 @@ def read_pages(meta, start_page=1):
 # ----------------------------------------------------------------------------- sleep
 
 def sleep_until_next(meta, retry=False):
-    secs = 6 * 60 * 60
+    secs = 2 * 60 * 60          # clock unknown: check back in a couple of hours
     if retry:
         secs = RETRY_SECONDS
     elif meta and clock_ok() and meta.get("next_wake_utc"):
@@ -451,9 +492,13 @@ def main():
         try:
             if update(wifi_timeout=WIFI_TIMEOUT if by_button else None):
                 meta = load_meta()
+                note("wake: got new paper", meta)
                 show_page(1)
+            else:
+                note("wake: paper current", meta)
         except Exception as exc:
             log("no update:", repr(exc))
+            note("wake: offline", meta)
             if not have_pages(meta):
                 show_message("No paper yet", "Couldn't reach the newsroom.\nCheck Wi-Fi in settings.toml.\nTrying again in an hour.")
                 sleep_until_next(meta, retry=True)
@@ -463,15 +508,23 @@ def main():
 
     # timer wake: fetch the morning paper, then sleep on its cover
     retry = False
-    try:
-        if update():
-            meta = load_meta()
-            show_cover()
-        else:
-            retry = alarm.sleep_memory[1] < MAX_RETRIES   # not published yet
-    except Exception as exc:
-        log("update failed:", repr(exc))
-        retry = alarm.sleep_memory[1] < MAX_RETRIES
+    for attempt in range(1, MORNING_TRIES + 1):
+        try:
+            if update():
+                meta = load_meta()
+                note("auto-update OK", meta)
+                show_cover()
+            else:
+                note("auto: no new paper yet", meta)
+                retry = alarm.sleep_memory[1] < MAX_RETRIES
+            break
+        except Exception as exc:
+            log("update try %d failed: %r" % (attempt, exc))
+            if attempt == MORNING_TRIES:
+                note("auto-update failed: %s" % repr(exc)[:20], meta)
+                retry = alarm.sleep_memory[1] < MAX_RETRIES
+            else:
+                time.sleep(60)
     sleep_until_next(meta, retry)
 
 

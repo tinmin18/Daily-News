@@ -146,7 +146,7 @@ def clean_sentences(text: str) -> str:
     return " ".join(s for s in parts if not JUNK_SENT.search(s.strip())).strip()
 
 
-def lead_paragraph(url: str, html_text: str = "") -> str:
+def lead_paragraph(url: str, html_text: str = "", sentences: int = 3, words: int = 55) -> str:
     """The article's opening paragraph(s), up to ~2 sentences. '' if not found.
     Uses `html_text` (e.g. full text from the feed) when given, else fetches `url`."""
     page = html_text
@@ -166,19 +166,38 @@ def lead_paragraph(url: str, html_text: str = "") -> str:
         if len(text.split()) < (8 if html_text else 18) or SKIP_PARA.search(text):
             continue
         paras.append(text)
-        if sum(len(x.split()) for x in paras) >= 40:
+        if sum(len(x.split()) for x in paras) >= words:
             break
-    return first_sentences(" ".join(paras), 48) if paras else ""
+    return take_sentences(" ".join(paras), sentences, words + 20) if paras else ""
 
 
-def add_leads(sections, by_id, workers=8):
+def take_sentences(text: str, max_sentences: int, max_words: int) -> str:
+    """Up to `max_sentences` whole sentences, staying under `max_words` where possible."""
+    parts = re.split(r"(?<=[.!?])\s+(?=[A-Z\u201c\"(])", text.strip())
+    out, count = [], 0
+    for s in parts:
+        n = len(s.split())
+        if out and (len(out) >= max_sentences or count + n > max_words):
+            break
+        out.append(s)
+        count += n
+    res = " ".join(out)
+    return res if len(res.split()) <= max_words else first_sentences(res, max_words)
+
+
+def add_leads(sections, by_id, profile=None, workers=8):
     """Replace generic feed blurbs with each article's own opening, fetched in parallel."""
     from concurrent.futures import ThreadPoolExecutor
-    picks = [st for sec in sections for st in sec["stories"]]
-    links = [by_id[st["id"]]["link"] for st in picks]
-    htmls = [by_id[st["id"]].get("html", "") for st in picks]
+    cfg = {s["name"]: s for s in (profile or {}).get("section", [])}
+    picks, jobs = [], []
+    for sec in sections:
+        c = cfg.get(sec["name"], {})
+        for st in sec["stories"]:
+            picks.append(st)
+            src = by_id[st["id"]]
+            jobs.append((src["link"], src.get("html", ""), c.get("summary_sentences", 3), c.get("summary_words", 55)))
     with ThreadPoolExecutor(workers) as pool:
-        leads = list(pool.map(lead_paragraph, links, htmls))
+        leads = list(pool.map(lambda j: lead_paragraph(*j), jobs))
     got = 0
     for st, lead in zip(picks, leads):
         if len(lead.split()) >= 15:
@@ -214,7 +233,7 @@ def curate_simple(profile, stories) -> dict:
     for sec in profile["section"]:
         pool = sorted((s for s in keep if s["section"] == sec["name"]), key=score, reverse=True)
         if sec.get("markets"):  # keep up to two market stories at the top
-            mk = [s for s in pool if s["kind"] == "markets"][:2]
+            mk = [s for s in pool if s["kind"] == "markets"][:sec.get("market_stories", 1)]
             pool = mk + [s for s in pool if s["kind"] != "markets"]
         picks = pool[: sec.get("stories", 5)]
         sections.append({"name": sec["name"], "stories": [
@@ -413,7 +432,7 @@ def main() -> int:
 
     by_id = {s["id"]: s for s in stories}
     if not (key and plan.get("lede")):  # free mode: use each article's own opening paragraph
-        safe("article openings", add_leads, plan.get("sections", []), by_id)
+        safe("article openings", add_leads, plan.get("sections", []), by_id, profile)
     plan_secs = {s["name"]: s for s in plan.get("sections", [])}
     sections = []
     for sec in profile["section"]:
@@ -422,7 +441,8 @@ def main() -> int:
             "name": sec["name"],
             "stories": [{"headline": p.get("headline") or by_id[p["id"]]["title"],
                          "summary": p.get("summary") or first_sentences(by_id[p["id"]]["summary"]),
-                         "source": by_id[p["id"]]["source"]} for p in picked],
+                         "source": by_id[p["id"]]["source"],
+                         "lines": sec.get("summary_lines", 4)} for p in picked],
             "markets": mk if sec.get("markets") else None,
         })
 
@@ -457,6 +477,7 @@ def main() -> int:
         "generated": now.isoformat(timespec="seconds"),
         "next_wake_utc": next_wake_utc(profile, now).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "generated_local": f"{now:%a %b} {now.day}, {clock(now)}",
+        "utc_offset_hours": int(now.utcoffset().total_seconds() // 3600),
         "next_wake_local": (lambda t: f"{t:%a} {clock(t)}")(next_wake_utc(profile, now).astimezone(tz)),
     }
     (out / "paper.json").write_text(json.dumps(meta, indent=2))

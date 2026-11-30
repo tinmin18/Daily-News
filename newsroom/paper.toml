@@ -48,9 +48,12 @@ skip = [
 # How many stories each section gets (front page takes the first National and World story).
 [[section]]
 name = "National"
-stories = 12
+stories = 10
 front = 1
 lookback_hours = 48
+summary_sentences = 6   # 4-6 sentence summaries
+summary_words = 100
+summary_lines = 10
 feeds = [
   # Axios top stories; world-tagged ones go to the World section
   { name = "Axios", url = "https://api.axios.com/feed/top/", world_to = "World" },
@@ -61,7 +64,10 @@ feeds = [
 name = "World"
 stories = 4
 front = 1
-feeds = []   # filled from the Axios feed above
+feeds = [
+  # plus world stories routed from the Axios feed above
+  { name = "BBC", url = "https://feeds.bbci.co.uk/news/world/rss.xml" },
+]
 
 [[section]]
 name = "Santa Cruz County"
@@ -77,19 +83,18 @@ feeds = [
 name = "Tech, Maker & Markets"
 stories = 6
 markets = true
+market_stories = 1
 feeds = [
-  { name = "Yahoo Finance", url = "https://feeds.finance.yahoo.com/rss/2.0/headline?s=AAPL,NVDA,VTI&region=US&lang=en-US", kind = "markets" },
-  { name = "Google News", url = "https://news.google.com/rss/search?q=(Apple+OR+Nvidia)+stock+(site:cnbc.com+OR+site:reuters.com+OR+site:apnews.com+OR+site:marketwatch.com)+when:2d&hl=en-US&gl=US&ceid=US:en", kind = "markets" },
-  { name = "Raspberry Pi", url = "https://www.raspberrypi.com/news/feed/" },
+  { name = "CNBC", url = "https://www.cnbc.com/id/20910258/device/rss/rss.html", kind = "markets" },
+  { name = "The Verge", url = "https://www.theverge.com/rss/index.xml" },
+  { name = "Ars Technica", url = "https://feeds.arstechnica.com/arstechnica/index" },
   { name = "Hackaday", url = "https://hackaday.com/blog/feed/" },
-  { name = "CNX Software", url = "https://www.cnx-software.com/feed/" },
-  { name = "Google News", url = "https://news.google.com/rss/search?q=Xteink+OR+%22e-ink+display%22+OR+%22e-paper+display%22+OR+%22E+Ink%22+reader+when:7d&hl=en-US&gl=US&ceid=US:en" },
 ]
 
 # Page plan after the front page.
 [[layout]]
 sections = ["National"]
-max_pages = 3
+max_pages = 5
 
 [[layout]]
 sections = ["World", "Santa Cruz County"]

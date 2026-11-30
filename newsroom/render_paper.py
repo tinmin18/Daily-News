@@ -170,12 +170,17 @@ def _section_head(draw, y, name: str) -> int:
 SUMMARY_LINES = 4
 
 
+def _lines(st, small=False) -> int:
+    n = st.get("lines", SUMMARY_LINES)
+    return min(n, 3) if small else n
+
+
 def _story_height(draw, st, width, small=False) -> int:
     hf = F["head_s"] if small else F["head"]
     h = _block_height(draw, st["headline"], hf, width, 3)
     h += _lh(F["meta"])
     if st.get("summary"):
-        h += _block_height(draw, st["summary"], F["body"], width, 3 if small else SUMMARY_LINES)
+        h += _block_height(draw, st["summary"], F["body"], width, _lines(st, small))
     return h + 12  # gap + rule
 
 
@@ -185,7 +190,7 @@ def _draw_story(draw, y, st, width, small=False) -> int:
     draw.text((M, y), st.get("source", ""), font=F["meta"], fill=0)
     y += _lh(F["meta"])
     if st.get("summary"):
-        y = _text_block(draw, M, y, st["summary"], F["body"], width, 3 if small else SUMMARY_LINES)
+        y = _text_block(draw, M, y, st["summary"], F["body"], width, _lines(st, small))
     y += 5
     _rule(draw, y, 1, M, M + 60)
     return y + 7
