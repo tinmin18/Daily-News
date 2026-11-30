@@ -439,8 +439,11 @@ def main() -> int:
         "id": now.strftime("%Y-%m-%d"),
         "pages": len(pages),
         "sleep": "sleep.bmp",
+        "sections": paper.get("section_pages", [1]),
         "generated": now.isoformat(timespec="seconds"),
         "next_wake_utc": next_wake_utc(profile, now).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated_local": f"{now:%a %b} {now.day}, {clock(now)}",
+        "next_wake_local": (lambda t: f"{t:%a} {clock(t)}")(next_wake_utc(profile, now).astimezone(tz)),
     }
     (out / "paper.json").write_text(json.dumps(meta, indent=2))
     (Path(args.out) / ".nojekyll").touch()

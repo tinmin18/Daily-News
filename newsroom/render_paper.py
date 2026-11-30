@@ -27,7 +27,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 W, H = 480, 800
 M = 20                      # side margin
-FOOT = 26                   # footer band height
+FOOT = 34                   # button-hint bar height
+# Where the four front buttons sit under the screen (x centres) and what each does.
+BUTTONS = [(60, "home", "Front"), (180, "info", "Status"), (300, "prev", "Section"), (420, "next", "Section")]
 FONT_DIR = Path(__file__).with_name("fonts")
 
 
@@ -47,7 +49,8 @@ F = {
     "body": _f("Caladea-Regular.ttf", 18),
     "lede": _f("Caladea-Italic.ttf", 19),
     "meta": _f("Caladea-Italic.ttf", 15),
-    "foot": _f("DejaVuSans.ttf", 11),
+    "foot": _f("DejaVuSans.ttf", 12),
+    "hint": _f("DejaVuSans.ttf", 12),
 }
 
 
@@ -110,12 +113,49 @@ def _new_page():
     return img, ImageDraw.Draw(img)
 
 
-def _footer(draw, left: str, page: int, total: int):
-    y = H - FOOT + 6
+def _hint_icon(kind, size=16):
+    im, dr = _canvas(size, size)
+    s = size * SS
+    w = SS * 2
+    if kind == "home":
+        dr.line([(s * .1, s * .5), (s * .5, s * .12), (s * .9, s * .5)], fill=0, width=w)
+        dr.rectangle([s * .22, s * .48, s * .78, s * .92], outline=0, width=w)
+        dr.rectangle([s * .42, s * .64, s * .58, s * .92], fill=0)
+    elif kind == "info":
+        dr.ellipse([s * .06, s * .06, s * .94, s * .94], outline=0, width=w)
+        dr.ellipse([s * .43, s * .22, s * .57, s * .36], fill=0)
+        dr.rectangle([s * .44, s * .44, s * .56, s * .78], fill=0)
+    elif kind in ("prev", "next"):
+        # two solid triangles: << or >>
+        for x0 in (.06, .48):
+            if kind == "prev":
+                pts = [(s * (x0 + .44), s * .18), (s * x0, s * .5), (s * (x0 + .44), s * .82)]
+            else:
+                pts = [(s * x0, s * .18), (s * (x0 + .44), s * .5), (s * x0, s * .82)]
+            dr.polygon(pts, fill=0)
+    return im
+
+
+def _footer(img, draw):
+    """Button-hint bar: an icon and label above each front button."""
     _rule(draw, H - FOOT, 1)
-    draw.text((M, y), left, font=F["foot"], fill=0)
-    right = f"{page} / {total}"
-    draw.text((W - M - draw.textlength(right, font=F["foot"]), y), right, font=F["foot"], fill=0)
+    f = F["hint"]
+    for x, kind, label in BUTTONS:
+        icon = _hint_icon(kind)
+        lw = draw.textlength(label, font=f)
+        total = 16 + 4 + lw
+        x0 = x - total / 2
+        if kind == "next":        # icon after the word for "Section >>"
+            draw.text((x0, H - FOOT + 9), label, font=f, fill=0)
+            _paste(img, icon, x0 + lw + 4, H - FOOT + 10)
+        else:
+            _paste(img, icon, x0, H - FOOT + 10)
+            draw.text((x0 + 20, H - FOOT + 9), label, font=f, fill=0)
+
+
+def _page_no(draw, page, total, y=18):
+    s = f"{page} / {total}"
+    draw.text((W - M - draw.textlength(s, font=F["foot"]), y), s, font=F["foot"], fill=0)
 
 
 def _section_head(draw, y, name: str) -> int:
@@ -443,7 +483,7 @@ def _front(paper) -> Image.Image:
     _rule(d, y + 5, 1)
     y += 11
     dt = paper["date"]
-    line = f"{dt:%A, %B} {dt.day}, {dt:%Y}  ·  {paper.get('place', '')}"
+    line = f"{dt:%a, %b} {dt.day}, {dt:%Y}  ·  {paper.get('place', '')}  ·  {paper.get('updated', '')}"
     lw = d.textlength(line, font=F["dateline"])
     d.text(((W - lw) / 2, y), line, font=F["dateline"], fill=0)
     y += _lh(F["dateline"]) + 4
@@ -475,10 +515,12 @@ def _front(paper) -> Image.Image:
 def _inside_pages(paper) -> list[tuple[Image.Image, str]]:
     by_name = {s["name"]: s for s in paper["sections"]}
     pages = []
+    paper["section_pages"] = [1]
     for plan in paper["layout"]:
         names = [n for n in plan["sections"] if by_name.get(n, {}).get("stories")]
         if not names:
             continue
+        paper["section_pages"].append(len(pages) + 2)
         if plan.get("split") and len(names) == 2:
             img, d = _new_page()
             first_page = len(pages) + 2
@@ -571,8 +613,9 @@ def render(paper) -> list[Image.Image]:
     out = []
     for i, (img, label) in enumerate([(front, paper.get("title", ""))] + inside, 1):
         d = ImageDraw.Draw(img)
-        left = f"Updated {paper.get('updated', '')}" if i == 1 else label
-        _footer(d, left, i, total)
+        _footer(img, d)
+        if i > 1:
+            _page_no(d, i, total)
         # crisp one-bit for e-ink
         out.append(img.point(lambda p: 255 if p > 150 else 0, mode="1"))
     return out
