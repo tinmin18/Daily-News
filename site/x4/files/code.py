@@ -117,7 +117,47 @@ def show_page(n):
     refresh()
 
 
-def show_message(title, body):
+def signal_label(rssi):
+    if rssi >= -67:
+        return "strong"
+    if rssi >= -75:
+        return "good"
+    if rssi >= -82:
+        return "weak"
+    return "too weak"
+
+
+def show_status(meta):
+    import wifi
+    lines = []
+    try:
+        lines.append("Battery   %d%%  (%.2f V)" % (int(battery.percentage), battery.volts))
+    except Exception:
+        lines.append("Battery   unknown")
+    ssid = os.getenv("CIRCUITPY_WIFI_SSID") or "?"
+    rssi = None
+    try:
+        if wifi.radio.connected:
+            rssi = wifi.radio.ap_info.rssi
+        else:
+            for n in wifi.radio.start_scanning_networks():
+                if n.ssid == ssid:
+                    rssi = n.rssi if rssi is None else max(rssi, n.rssi)
+            wifi.radio.stop_scanning_networks()
+    except Exception as exc:
+        log("scan:", exc)
+    lines.append("Wi-Fi     %s" % ssid[:22])
+    if rssi is None:
+        lines.append("Signal    not found")
+    else:
+        lines.append("Signal    %d dBm  (%s)" % (rssi, signal_label(rssi)))
+    if meta:
+        lines.append("Paper     %s" % meta.get("generated_local", meta.get("id", "?")))
+        lines.append("Next      %s" % meta.get("next_wake_local", "tomorrow morning"))
+    show_message("Status", "\n".join(lines) + "\n\nAny button: back to reading\nHold Confirm: update now", left=True)
+
+
+def show_message(title, body, left=False):
     import vectorio
     group = displayio.Group()
     pal = displayio.Palette(1)
@@ -127,9 +167,14 @@ def show_message(title, body):
     t.anchor_point = (0.5, 0)
     t.anchored_position = (240, 300)
     group.append(t)
-    b = label.Label(terminalio.FONT, text=body, color=0x000000, scale=2, line_spacing=1.2)
-    b.anchor_point = (0.5, 0)
-    b.anchored_position = (240, 370)
+    b = label.Label(terminalio.FONT, text=body, color=0x000000, scale=2, line_spacing=1.25)
+    if left:
+        t.anchored_position = (240, 120)
+        b.anchor_point = (0, 0)
+        b.anchored_position = (36, 200)
+    else:
+        b.anchor_point = (0.5, 0)
+        b.anchored_position = (240, 370)
     group.append(b)
     display.root_group = group
     refresh()
@@ -227,15 +272,24 @@ def update(wifi_timeout=None):
 # ----------------------------------------------------------------------------- buttons
 
 def action_for(name):
-    """Map a button name from the helper library to -1 (back), +1 (next), 0 (front page), None (power)."""
+    """Button name from the helper library -> what it does."""
     n = (name or "").lower()
-    if "power" in n:
-        return None
-    if any(k in n for k in ("confirm", "ok", "select", "enter", "center", "home", "menu")):
-        return 0
-    if any(k in n for k in ("left", "up", "prev", "back")):
-        return -1
-    return 1
+    for key, act in (("power", "sleep"), ("confirm", "status"), ("back", "front"),
+                     ("left", "prev_section"), ("right", "next_section"),
+                     ("up", "prev_page"), ("down", "next_page")):
+        if key in n:
+            return act
+    return "next_page"
+
+
+def section_jump(meta, page, step):
+    starts = sorted(set(meta.get("sections") or [1]))
+    if step > 0:
+        later = [s for s in starts if s > page]
+        return later[0] if later else page
+    current = max([s for s in starts if s <= page] or [1])
+    earlier = [s for s in starts if s < current]
+    return earlier[-1] if earlier else 1
 
 
 def release(obj):
@@ -257,28 +311,71 @@ def release(obj):
 
 def read_pages(meta, start_page=1):
     buttons = InputManager()
-    pages = meta["pages"]
     page = start_page
+    on_status = False
     woke = last = time.monotonic()
     while time.monotonic() - last < IDLE_SECONDS:
         buttons.update()
-        if buttons.any_pressed:
-            for i in range(7):
-                if not buttons.was_pressed(i):
+        pressed = [i for i in range(7) if buttons.any_pressed and buttons.was_pressed(i)]
+        released = [i for i in range(7) if buttons.any_released and buttons.was_released(i)]
+        for i in pressed:
+            name = buttons.button_name(i)
+            act = action_for(name)
+            log("button", i, name, "->", act)
+            last = time.monotonic()
+            if act == "status":
+                continue                      # decided on release: tap = status, hold = update
+            if act == "sleep":
+                if time.monotonic() - woke < 2:   # the press that woke us
                     continue
-                name = buttons.button_name(i)
-                act = action_for(name)
-                log("button", i, name, "->", act)
-                if act is None:
-                    if time.monotonic() - woke < 2:   # the press that woke us
-                        continue
-                    last = -IDLE_SECONDS              # power while awake: go to sleep now
-                    break
-                new = 1 if act == 0 else max(1, min(pages, page + act))
-                if new != page:
-                    page = new
-                    show_page(page)
-                last = time.monotonic()
+                last = -IDLE_SECONDS
+                break
+            if on_status:                     # any button leaves the status page
+                on_status = False
+                show_page(page)
+                continue
+            pages = meta["pages"]
+            new = page
+            if act == "front":
+                new = 1
+            elif act == "next_page":
+                new = min(pages, page + 1)
+            elif act == "prev_page":
+                new = max(1, page - 1)
+            elif act == "next_section":
+                new = section_jump(meta, page, 1)
+            elif act == "prev_section":
+                new = section_jump(meta, page, -1)
+            if new != page:
+                page = new
+                show_page(page)
+        for i in released:
+            if action_for(buttons.button_name(i)) != "status":
+                continue
+            held = buttons.held_time or 0
+            last = time.monotonic()
+            if held >= 1.0:
+                log("update requested")
+                show_message("Updating...", "Looking for the latest paper")
+                try:
+                    if update(wifi_timeout=15):
+                        meta = load_meta()
+                        page = 1
+                    else:
+                        show_message("Up to date", "You have the latest paper")
+                        time.sleep(2)
+                except Exception as exc:
+                    log("update failed:", repr(exc))
+                    show_message("Couldn't update", "No Wi-Fi or newsroom unreachable")
+                    time.sleep(2)
+                on_status = False
+                show_page(page)
+            elif on_status:
+                on_status = False
+                show_page(page)
+            else:
+                on_status = True
+                show_status(meta)
         time.sleep(0.02)
     release(buttons)
     show_cover()
