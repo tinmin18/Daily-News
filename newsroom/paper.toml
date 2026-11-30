@@ -5,6 +5,8 @@ title = "The Morning Report"
 place = "Felton, CA"
 timezone = "America/Los_Angeles"
 lookback_hours = 30
+# Axios topic tags that send a story to World instead of National
+world_pattern = "world|international|china|russia|ukraine|israel|middle east|europe|asia|africa|latin america|canada|mexico|iran|gaza"
 # The X4 wakes to fetch the new paper at this local time (after the daily build).
 wake_time = "06:15"
 
@@ -48,22 +50,17 @@ skip = [
 name = "National"
 stories = 12
 front = 1
+lookback_hours = 36
 feeds = [
-  { name = "NPR", url = "https://feeds.npr.org/1003/rss.xml" },
-  { name = "NPR", url = "https://feeds.npr.org/1001/rss.xml" },
-  { name = "PBS NewsHour", url = "https://www.pbs.org/newshour/feeds/rss/nation" },
-  { name = "PBS NewsHour", url = "https://www.pbs.org/newshour/feeds/rss/politics" },
+  # Axios top stories; world-tagged ones go to the World section
+  { name = "Axios", url = "https://api.axios.com/feed/top/", world_to = "World" },
 ]
 
 [[section]]
 name = "World"
 stories = 4
 front = 1
-feeds = [
-  { name = "BBC", url = "https://feeds.bbci.co.uk/news/world/rss.xml" },
-  { name = "The Guardian", url = "https://www.theguardian.com/world/rss" },
-  { name = "PBS NewsHour", url = "https://www.pbs.org/newshour/feeds/rss/world" },
-]
+feeds = []   # filled from the Axios feed above
 
 [[section]]
 name = "Santa Cruz County"

@@ -102,6 +102,15 @@ def gather(profile, now_utc) -> list[dict]:
             except Exception as exc:
                 log(f"  ! {feed['name']} ({feed['url'][:60]}): {exc}")
                 continue
+            if feed.get("world_to"):
+                rx = re.compile(profile["paper"].get("world_pattern", "world"), re.I)
+                n_w = 0
+                for it in items:
+                    if any(rx.search(c) for c in it.get("categories", [])):
+                        it["section"] = feed["world_to"]
+                        n_w += 1
+                cats = sorted({c for it in items for c in it.get("categories", [])})
+                log(f"    {feed['name']}: {n_w} routed to {feed['world_to']}; categories seen: {cats[:25]}")
             kept = 0
             for it in items:
                 if it["published"] and it["published"] < cutoff:
@@ -136,21 +145,24 @@ def clean_sentences(text: str) -> str:
     return " ".join(s for s in parts if not JUNK_SENT.search(s.strip())).strip()
 
 
-def lead_paragraph(url: str) -> str:
-    """The article's opening paragraph(s), up to ~2 sentences. '' if not found."""
-    if not url or "news.google.com" in url:
-        return ""
-    try:
-        page = http_get(url, "text/html").decode("utf-8", "replace")
-    except Exception:
-        return ""
+def lead_paragraph(url: str, html_text: str = "") -> str:
+    """The article's opening paragraph(s), up to ~2 sentences. '' if not found.
+    Uses `html_text` (e.g. full text from the feed) when given, else fetches `url`."""
+    page = html_text
+    if not page:
+        if not url or "news.google.com" in url:
+            return ""
+        try:
+            page = http_get(url, "text/html").decode("utf-8", "replace")
+        except Exception:
+            return ""
     page = re.sub(r"(?is)<(script|style|noscript|figure|figcaption|aside|header|footer|nav|form)\b.*?</\1>", " ", page)
-    m = re.search(r"(?is)<(article|main)\b.*?</\1>", page)
+    m = None if html_text else re.search(r"(?is)<(article|main)\b.*?</\1>", page)
     scope = m.group(0) if m else page
     paras = []
-    for raw in re.findall(r"(?is)<p\b[^>]*>(.*?)</p>", scope):
+    for raw in re.findall(r"(?is)<(?:p|li)\b[^>]*>(.*?)</(?:p|li)>", scope):
         text = clean_sentences(strip_html(raw))
-        if len(text.split()) < 18 or SKIP_PARA.search(text):
+        if len(text.split()) < (8 if html_text else 18) or SKIP_PARA.search(text):
             continue
         paras.append(text)
         if sum(len(x.split()) for x in paras) >= 40:
@@ -163,8 +175,9 @@ def add_leads(sections, by_id, workers=8):
     from concurrent.futures import ThreadPoolExecutor
     picks = [st for sec in sections for st in sec["stories"]]
     links = [by_id[st["id"]]["link"] for st in picks]
+    htmls = [by_id[st["id"]].get("html", "") for st in picks]
     with ThreadPoolExecutor(workers) as pool:
-        leads = list(pool.map(lead_paragraph, links))
+        leads = list(pool.map(lead_paragraph, links, htmls))
     got = 0
     for st, lead in zip(picks, leads):
         if len(lead.split()) >= 15:

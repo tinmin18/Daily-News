@@ -99,9 +99,16 @@ def parse_feed(data: bytes, source: str, section: str) -> list[dict]:
             summary = summary[len(title):].strip(" -–")
         if summary == src:
             summary = ""
+        cats = [(c.text or c.get("term") or "").strip() for c in e if local(c.tag) == "category"]
+        full = ""
+        for c in e:  # full article HTML when the feed carries it (content:encoded / Atom content)
+            if local(c.tag) in ("encoded", "content") and (c.text or "").strip():
+                full = c.text
+                break
         out.append({
             "title": title, "link": link, "summary": summary[:600],
             "published": published, "source": src, "section": section,
+            "categories": [x for x in cats if x], "html": full,
         })
     return out
 

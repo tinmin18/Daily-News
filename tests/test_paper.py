@@ -56,6 +56,20 @@ def fake(url, accept="*/*"):
                 "<p>Officials in Santa Cruz County said Thursday that crews will begin repairing the damaged roadway next week, "
                 "with work expected to last about three months and cost roughly $4 million. Drivers should expect delays.</p>"
                 "<p>Second paragraph adds context that may be included if the first one is short enough for the summary.</p></article></html>").encode()
+    if "axios.com" in url:
+        items = ""
+        for i in range(24):
+            cat = "World" if i % 4 == 0 else "Politics &amp; Policy"
+            body = ("<![CDATA[<figure><img src='x'/><figcaption>Photo: someone</figcaption></figure>"
+                    f"<p>Axios story {i} lead: The Senate passed a bill on Tuesday that would fund the government through March.</p>"
+                    "<p><strong>Why it matters:</strong> It averts a shutdown days before the deadline.</p>"
+                    "<ul><li>The House is expected to vote Thursday.</li></ul>]]>")
+            items += (f"<item><title>Axios {cat} story {i} headline here</title><link>https://www.axios.com/{i}</link>"
+                      f"<description>Short teaser {i}</description><category>{cat}</category>"
+                      f"<content:encoded>{body}</content:encoded>"
+                      f"<pubDate>{email.utils.format_datetime(now - dt.timedelta(hours=i))}</pubDate></item>")
+        return ('<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">'
+                f"<channel><title>Axios</title>{items}</channel></rss>").encode()
     if "npr.org/1003" in url or "npr.org/1001" in url: return rss("National", 20)
     if "pbs.org" in url and "world" in url: return rss("WorldPBS", 4)
     if "pbs.org" in url: return rss("NationalPBS", 6)
