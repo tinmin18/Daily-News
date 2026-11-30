@@ -102,7 +102,7 @@ sizes = manifest.get("sizes", {})
 print("Installing %d files..." % len(files))
 for i, name in enumerate(files, 1):
     try:
-        if name in sizes and os.stat("/" + name)[6] == sizes[name] and name not in ("code.py", "boot.py"):
+        if name in sizes and os.stat("/" + name)[6] == sizes[name] and not name.endswith(("code.py", "boot.py", "report.mpy", "report.py", "setup_mode.mpy", "setup_mode.py")):
             print("  [%d/%d] %s (already up to date)" % (i, len(files), name))
             continue
     except OSError:
@@ -110,5 +110,17 @@ for i, name in enumerate(files, 1):
     makedirs("/" + name)
     get(BASE + "files/" + name, "/" + name)
     print("  [%d/%d] %s" % (i, len(files), name))
-print("All done. Restarting into The Morning Report...")
+for name in files:
+    for stale in (("lib/report.py", "lib/report.mpy"), ("lib/setup_mode.py", "lib/setup_mode.mpy")):
+        if name == stale[1]:
+            try:
+                os.remove("/" + stale[0])
+            except OSError:
+                pass
+        if name == stale[0]:
+            try:
+                os.remove("/" + stale[1])
+            except OSError:
+                pass
+print("All done. Restarting into The Report...")
 microcontroller.reset()
