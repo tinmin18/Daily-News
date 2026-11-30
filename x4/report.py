@@ -554,6 +554,11 @@ def sleep_until_next(meta, retry=False):
 
 
 def deep_sleep(secs):
+    try:  # the next start (a wake-up) should run normally even if a button reads as held
+        import microcontroller
+        microcontroller.on_next_reset(microcontroller.RunMode.NORMAL)
+    except Exception:
+        pass
     alarms = [alarm.time.TimeAlarm(monotonic_time=time.monotonic() + secs)]
     try:
         alarms.append(alarm.pin.PinAlarm(pin=board.BUTTON, value=False, pull=True))
