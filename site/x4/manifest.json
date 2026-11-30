@@ -67,7 +67,7 @@
   "lib/adafruit_requests.mpy": 7094,
   "lib/adafruit_ticks.mpy": 694,
   "lib/adafruit_xteink_x4.mpy": 2749,
-  "lib/report.mpy": 9686,
+  "lib/report.mpy": 9774,
   "lib/setup_mode.mpy": 4296,
   "boot.py": 417,
   "safemode.py": 536,

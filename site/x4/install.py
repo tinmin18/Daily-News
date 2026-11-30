@@ -123,4 +123,5 @@ for name in files:
             except OSError:
                 pass
 print("All done. Restarting into The Report...")
+microcontroller.on_next_reset(microcontroller.RunMode.NORMAL)   # don't let a misread button start safe mode
 microcontroller.reset()
