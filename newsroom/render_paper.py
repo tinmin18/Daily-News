@@ -508,11 +508,12 @@ def _front(paper) -> Image.Image:
         y += 12
 
     # top stories with summaries fill the rest of the page
-    stories = [dict(s, lines=min(s.get("lines", 4), 5)) for s in (paper.get("front_stories") or [])]
+    stories = [dict(s, lines=min(s.get("lines", 4), 4)) for s in (paper.get("front_stories") or [])]
     if stories:
         d.text((M, y), "TOP STORIES", font=F["kicker"], fill=0)
         y += _lh(F["kicker"]) + 4
-        _fill(d, y, H - FOOT - 8, stories)
+        _, left = _fill(d, y, H - FOOT - 8, stories)
+        paper["front_leftover"] = left
     return img
 
 
@@ -611,10 +612,15 @@ def render(paper) -> list[Image.Image]:
         picks = []
         for sec in paper["sections"]:
             if sec["name"] in paper.get("front_from", ["National", "World"]) and sec["stories"]:
-                picks.append(sec["stories"].pop(0))
+                picks.append(dict(sec["stories"].pop(0), section=sec["name"]))
         paper["front_stories"] = picks
-    inside = _inside_pages(paper)        # assigns section page numbers first
     front = _front(paper)
+    # a lead story that didn't fit on the front page goes back to the top of its section
+    for st in paper.get("front_leftover", []):
+        for sec in paper["sections"]:
+            if st.get("section") == sec["name"]:
+                sec["stories"].insert(0, {k: v for k, v in st.items() if k != "lines"} | {"lines": sec.get("lines", 4)})
+    inside = _inside_pages(paper)
     total = 1 + len(inside)
     out = []
     for i, (img, label) in enumerate([(front, paper.get("title", ""))] + inside, 1):
