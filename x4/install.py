@@ -102,7 +102,7 @@ sizes = manifest.get("sizes", {})
 print("Installing %d files..." % len(files))
 for i, name in enumerate(files, 1):
     try:
-        if name in sizes and os.stat("/" + name)[6] == sizes[name] and not name.endswith(("code.py", "boot.py", "report.mpy", "report.py", "setup_mode.mpy", "setup_mode.py")):
+        if name in sizes and os.stat("/" + name)[6] == sizes[name] and not name.endswith(("code.py", "boot.py", "safemode.py", "report.mpy", "report.py", "setup_mode.mpy", "setup_mode.py")):
             print("  [%d/%d] %s (already up to date)" % (i, len(files), name))
             continue
     except OSError:

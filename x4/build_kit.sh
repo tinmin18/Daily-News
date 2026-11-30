@@ -33,7 +33,7 @@ done
 
 rm -rf "$OUT"; mkdir -p "$OUT/files"
 cp -r "$DEV/lib" "$OUT/files/lib"
-cp x4/boot.py x4/code.py "$OUT/files/"
+cp x4/boot.py x4/safemode.py x4/code.py "$OUT/files/"
 
 # Pre-compile the program to .mpy so the X4 doesn't spend RAM compiling it at boot.
 MPY="$WORK/mpy-cross"
@@ -51,7 +51,7 @@ for m in report setup_mode; do
 done
 cp x4/install.py "$OUT/install.py"
 # boot.py first, code.py last so a half-finished install never runs new code with missing libs
-( cd "$OUT/files" && { find lib -type f | sort; echo boot.py; echo code.py; } ) > "$WORK/list"
+( cd "$OUT/files" && { find lib -type f | sort; echo boot.py; echo safemode.py; echo code.py; } ) > "$WORK/list"
 python3 - "$WORK/list" "$OUT/manifest.json" <<'PY'
 import json, sys
 import os
