@@ -20,11 +20,27 @@ pool = socketpool.SocketPool(wifi.radio)
 ctx = ssl.create_default_context()
 
 
-def get(path, dest=None):
+def get(path, dest=None, tries=3):
+    """GET with a timeout, retried a few times on a flaky connection."""
+    for attempt in range(1, tries + 1):
+        try:
+            return _get(path, dest)
+        except OSError as exc:
+            print("    retry %d for %s (%s)" % (attempt, path, exc))
+            if attempt == tries:
+                raise
+
+
+def _get(path, dest=None):
     """HTTP/1.0 GET over TLS. Returns bytes, or streams the body into `dest`."""
     gc.collect()
     s = ctx.wrap_socket(pool.socket(pool.AF_INET, pool.SOCK_STREAM), server_hostname=HOST)
-    s.connect((HOST, 443))
+    s.settimeout(20)
+    try:
+        s.connect((HOST, 443))
+    except Exception:
+        s.close()
+        raise
     s.send(("GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: x4-installer\r\n\r\n" % (path, HOST)).encode())
     buf = bytearray(1024)
     head = b""
