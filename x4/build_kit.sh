@@ -9,7 +9,7 @@ mkdir -p "$DEV/lib"
 printf 'Adafruit CircuitPython 10.3.2 on 2026-11-11; Xteink X4 with ESP32-C3\nBoard ID:xteink_x4\n' > "$DEV/boot_out.txt"
 
 pip install --quiet circup
-LIBS="adafruit_requests adafruit_connection_manager adafruit_display_text adafruit_xteink_x4"
+LIBS="adafruit_requests adafruit_connection_manager adafruit_display_text adafruit_xteink_x4 adafruit_miniqr adafruit_httpserver"
 circup --path "$DEV" --cpy-version 10.3.2 --board-id xteink_x4 install $LIBS || \
   circup --path "$DEV" install $LIBS || true
 
@@ -27,7 +27,9 @@ if ! ls "$DEV/lib" | grep -qi xteink; then
   if [ -n "$src" ]; then cp -r "$src" "$DEV/lib/"; fi
 fi
 echo "lib contents:"; ls -la "$DEV/lib"
-ls "$DEV/lib" | grep -qi xteink || { echo "ERROR: adafruit_xteink_x4 missing"; exit 1; }
+for need in xteink miniqr httpserver; do
+  ls "$DEV/lib" | grep -qi "$need" || { echo "ERROR: $need missing"; exit 1; }
+done
 
 rm -rf "$OUT"; mkdir -p "$OUT/files"
 cp -r "$DEV/lib" "$OUT/files/lib"
