@@ -7,7 +7,7 @@ import displayio
 import terminalio
 
 SETUP_SSID = "MorningReport-Setup"
-SETUP_PASSWORD = "readthenews"
+SETUP_PASSWORD = ""          # open network: only up for a few minutes while you set up
 SETUP_MINUTES = 10
 
 
@@ -56,7 +56,11 @@ def show_setup_screen(ip):
     text("Wi-Fi setup", 24, 3)
     text("1. Scan with your phone camera", 86)
     text("   to join the X4's network", 112)
-    q1, size1 = qr_group("WIFI:T:WPA;S:%s;P:%s;;" % (SETUP_SSID, SETUP_PASSWORD), 0, 148, 6)
+    if SETUP_PASSWORD:
+        wifi_qr = "WIFI:T:WPA;S:%s;P:%s;;" % (SETUP_SSID, SETUP_PASSWORD)
+    else:
+        wifi_qr = "WIFI:T:nopass;S:%s;;" % SETUP_SSID
+    q1, size1 = qr_group(wifi_qr, 0, 148, 6)
     q1.x = (480 - size1) // 2
     group.append(q1)
     y2 = 148 + size1 + 20
@@ -67,7 +71,7 @@ def show_setup_screen(ip):
     group.append(q2)
     yb = y2 + 36 + size2 + 14
     text("Network: %s" % SETUP_SSID, yb, 1)
-    text("Password: %s   Page: %s" % (SETUP_PASSWORD, url), yb + 16, 1)
+    text(("Password: %s   " % SETUP_PASSWORD if SETUP_PASSWORD else "No password   ") + "Page: " + url, yb + 16, 1)
     text("Any button cancels", 770, 1)
     display.root_group = group
     refresh()
@@ -110,7 +114,12 @@ def wifi_setup(meta, g):
         seen = {}
     if wifi.radio.connected:
         wifi.radio.stop_station()
-    wifi.radio.start_ap(SETUP_SSID, SETUP_PASSWORD)
+    if SETUP_PASSWORD:
+        wifi.radio.start_ap(SETUP_SSID, SETUP_PASSWORD, channel=6,
+                            authmode=[wifi.AuthMode.WPA2, wifi.AuthMode.PSK])
+    else:
+        wifi.radio.start_ap(SETUP_SSID, channel=6, authmode=[wifi.AuthMode.OPEN])
+    log("setup network up:", SETUP_SSID, wifi.radio.ipv4_address_ap)
     ip = str(wifi.radio.ipv4_address_ap)
     pool = socketpool.SocketPool(wifi.radio)
     server = Server(pool, debug=False)
@@ -162,12 +171,15 @@ def wifi_setup(meta, g):
         wifi.radio.stop_ap()
         wifi.radio.start_station()
 
+    import microcontroller
     if not result:
-        return False
+        # cancelled or timed out: restart cleanly so memory is fresh for reading
+        show_message("Wi-Fi setup", "Cancelled.\n\nRestarting...")
+        microcontroller.on_next_reset(microcontroller.RunMode.NORMAL)
+        microcontroller.reset()
     remember_network(result["ssid"], result["password"])
     note("wifi added: %s" % result["ssid"][:16], meta)
     show_message("Joining Wi-Fi", "%s\n\nRestarting to fetch the paper..." % result["ssid"])
     # a clean restart joins the new network with all memory free
-    import microcontroller
     microcontroller.on_next_reset(microcontroller.RunMode.NORMAL)
     microcontroller.reset()

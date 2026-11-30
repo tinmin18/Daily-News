@@ -454,8 +454,12 @@ def release(obj):
                     pass
 
 
+_held = []   # button helpers in use, freed if anything crashes
+
+
 def read_pages(meta, start_page=1):
     buttons = InputManager()
+    _held.append(buttons)
     page = start_page
     on_status = False
     woke = last = time.monotonic()
@@ -572,8 +576,14 @@ def deep_sleep(secs):
     alarms = [alarm.time.TimeAlarm(monotonic_time=time.monotonic() + secs)]
     try:
         alarms.append(alarm.pin.PinAlarm(pin=board.BUTTON, value=False, pull=True))
-    except Exception as exc:  # power button still claimed: wake on the timer only
-        log("pin alarm unavailable:", exc)
+    except Exception:  # power button still claimed: free it and try again
+        for b in _held:
+            release(b)
+        gc.collect()
+        try:
+            alarms.append(alarm.pin.PinAlarm(pin=board.BUTTON, value=False, pull=True))
+        except Exception as exc:
+            log("pin alarm unavailable:", exc)
     alarm.exit_and_deep_sleep_until_alarms(*alarms)
 
 
