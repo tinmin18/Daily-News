@@ -145,12 +145,23 @@ def update(wifi_timeout=None):
     import wifi
 
     if not wifi.radio.connected:
-        log("connecting to Wi-Fi")
-        if wifi_timeout:
-            wifi.radio.connect(os.getenv("CIRCUITPY_WIFI_SSID"), os.getenv("CIRCUITPY_WIFI_PASSWORD"),
-                               timeout=wifi_timeout)
-        else:
-            wifi.radio.connect(os.getenv("CIRCUITPY_WIFI_SSID"), os.getenv("CIRCUITPY_WIFI_PASSWORD"))
+        # weak signals often fail the first try or two; a button wake gets fewer tries so you're not kept waiting
+        tries = 2 if wifi_timeout else 4
+        for attempt in range(1, tries + 1):
+            log("connecting to Wi-Fi (try %d)" % attempt)
+            try:
+                wifi.radio.connect(os.getenv("CIRCUITPY_WIFI_SSID"), os.getenv("CIRCUITPY_WIFI_PASSWORD"),
+                                   timeout=wifi_timeout or 20)
+                break
+            except (ConnectionError, OSError) as exc:
+                log("  wifi:", exc)
+                if attempt == tries:
+                    raise
+                time.sleep(2)
+        try:
+            log("signal %d dBm" % wifi.radio.ap_info.rssi)
+        except Exception:
+            pass
     pool = socketpool.SocketPool(wifi.radio)
     session = adafruit_requests.Session(pool, ssl.create_default_context())
 
