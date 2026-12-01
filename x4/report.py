@@ -567,33 +567,74 @@ def sleep_until_next(meta, retry=False):
     deep_sleep(secs)
 
 
+WAKE_FLAG = DIR + "/wake.flag"
+
+
 def deep_sleep(secs):
-    try:  # the next start (a wake-up) should run normally even if a button reads as held
-        import microcontroller
-        microcontroller.on_next_reset(microcontroller.RunMode.NORMAL)
+    """Sleep until the timer or the power button.
+
+    Uses light sleep, then a software restart. A real deep sleep wakes through a full
+    boot, and on the X4 the power button is the chip's BOOT pin, so that boot can
+    read it as held and land in safe mode. A software restart skips that check."""
+    import microcontroller
+    for b in _held:
+        release(b)
+    gc.collect()
+    try:
+        import wifi
+        wifi.radio.enabled = False      # save battery while sleeping
     except Exception:
         pass
     alarms = [alarm.time.TimeAlarm(monotonic_time=time.monotonic() + secs)]
     try:
         alarms.append(alarm.pin.PinAlarm(pin=board.BUTTON, value=False, pull=True))
-    except Exception:  # power button still claimed: free it and try again
-        for b in _held:
-            release(b)
-        gc.collect()
+    except Exception as exc:
+        log("pin alarm unavailable:", exc)
+    woke = alarm.light_sleep_until_alarms(*alarms)
+    kind = "button" if isinstance(woke, alarm.pin.PinAlarm) else "timer"
+    try:
+        with open(WAKE_FLAG, "w") as f:
+            f.write(kind)
+    except OSError:
+        pass
+    if kind == "button":                # wait for the power button to be let go
         try:
-            alarms.append(alarm.pin.PinAlarm(pin=board.BUTTON, value=False, pull=True))
-        except Exception as exc:
-            log("pin alarm unavailable:", exc)
-    alarm.exit_and_deep_sleep_until_alarms(*alarms)
+            import digitalio
+            pin = digitalio.DigitalInOut(board.BUTTON)
+            pin.switch_to_input(pull=digitalio.Pull.UP)
+            t0 = time.monotonic()
+            while not pin.value and time.monotonic() - t0 < 3:
+                time.sleep(0.05)
+            pin.deinit()
+        except Exception:
+            pass
+    microcontroller.on_next_reset(microcontroller.RunMode.NORMAL)
+    microcontroller.reset()
+
+
+def wake_kind():
+    """'button', 'timer' or 'first' (power-on or a restart we didn't plan)."""
+    w = alarm.wake_alarm
+    if w is not None:
+        return "button" if isinstance(w, alarm.pin.PinAlarm) else "timer"
+    try:
+        with open(WAKE_FLAG) as f:
+            kind = f.read().strip()
+        os.remove(WAKE_FLAG)
+        if kind in ("button", "timer"):
+            return kind
+    except OSError:
+        pass
+    return "first"
 
 
 # ----------------------------------------------------------------------------- main
 
 def main():
-    wake = alarm.wake_alarm
+    kind = wake_kind()
     meta = load_meta()
-    by_button = isinstance(wake, alarm.pin.PinAlarm)
-    first_boot = wake is None
+    by_button = kind == "button"
+    first_boot = kind == "first"
     log("wake:", "button" if by_button else ("first boot" if first_boot else "timer"))
     if first_boot:
         alarm.sleep_memory[1] = 0
