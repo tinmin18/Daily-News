@@ -654,10 +654,26 @@ def wake_kind():
 
 # ----------------------------------------------------------------------------- main
 
+def safe_mode_check(meta):
+    """If safemode.py had to restart us, note why on the Status page and clear its counter."""
+    try:
+        import microcontroller
+        nvm = microcontroller.nvm
+        if nvm[0] == 0xA5 and nvm[1]:
+            n = nvm[2]
+            reason = bytes(nvm[4:4 + n]).decode() if 0 < n <= 20 else "?"
+            log("recovered from safe mode:", reason)
+            note("safe mode (%s), restarted" % reason[:14], meta)
+            nvm[1] = 0
+    except Exception as exc:
+        log("nvm:", exc)
+
+
 def main():
     migrate_settings()
     kind, attempt = wake_kind()
     meta = load_meta()
+    safe_mode_check(meta)
     by_button = kind == "button"
     first_boot = kind == "first"
     log("wake:", {"first": "first boot"}.get(kind, kind), "" if attempt == 1 else "(try %d)" % attempt)
