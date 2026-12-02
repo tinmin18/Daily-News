@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import re
 from PIL import Image, ImageDraw, ImageFont
 
 W, H = 480, 800
@@ -182,6 +183,26 @@ def _story_height(draw, st, width, small=False) -> int:
     if st.get("summary"):
         h += _block_height(draw, st["summary"], F["body"], width, _lines(st, small))
     return h + 12  # gap + rule
+
+
+def _sentences(text: str) -> list[str]:
+    return [p for p in re.split(r'(?<![A-Z]\.[A-Z]\.)(?<!\b[A-Z]\.)(?<!\bMr\.)(?<!\bMs\.)(?<!\bDr\.)(?<!\bSt\.)(?:(?<=[.!?])|(?<=[.!?]["\u201d\u2019]))\s+(?=["\u201c]?[A-Z])', text) if p]
+
+
+def _fit_story(draw, st, width, max_h):
+    """Longest whole-sentence summary that fits in max_h; falls back to a clipped one."""
+    if not st.get("summary"):
+        return st
+    sents = _sentences(st["summary"])
+    for n in range(len(sents), 0, -1):
+        st2 = dict(st, summary=" ".join(sents[:n]), lines=40)
+        if _story_height(draw, st2, width) <= max_h:
+            return st2
+    for n in range(8, 1, -1):
+        st2 = dict(st, lines=n)
+        if _story_height(draw, st2, width) <= max_h:
+            return st2
+    return dict(st, lines=4)
 
 
 def _draw_story(draw, y, st, width, small=False) -> int:
@@ -508,12 +529,18 @@ def _front(paper) -> Image.Image:
         y += 12
 
     # top stories with summaries fill the rest of the page
-    stories = [dict(s, lines=min(s.get("lines", 4), 4)) for s in (paper.get("front_stories") or [])]
+    stories = list(paper.get("front_stories") or [])
     if stories:
         d.text((M, y), "TOP STORIES", font=F["kicker"], fill=0)
         y += _lh(F["kicker"]) + 4
-        _, left = _fill(d, y, H - FOOT - 8, stories)
-        paper["front_leftover"] = left
+        bottom = H - FOOT - 8
+        fitted, room = [], bottom - y
+        for i, st in enumerate(stories):   # share the space; each summary ends on a full sentence
+            st2 = _fit_story(d, st, W - 2 * M, room // (len(stories) - i))
+            fitted.append(st2)
+            room -= _story_height(d, st2, W - 2 * M)
+        _, left = _fill(d, y, bottom, fitted)
+        paper["front_leftover"] = [next(o for o in stories if o["headline"] == st["headline"]) for st in left]
     return img
 
 
