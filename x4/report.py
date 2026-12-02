@@ -29,9 +29,9 @@ IDLE_SECONDS = 120          # awake time after the last button press
 WIFI_TIMEOUT = 12           # seconds to look for Wi-Fi after a button wake
 HTTP_TIMEOUT = 20           # seconds before a stalled download is retried
 PAGE_TRIES = 3
-RETRY_SECONDS = 20 * 60     # when the paper isn't ready or Wi-Fi fails
-MAX_RETRIES = 6
-MORNING_TRIES = 3           # attempts on a timer wake, a minute apart
+RETRY_SECONDS = 20 * 60     # only if the next edition time can't be worked out
+MAX_RETRIES = 0             # no extra wake-ups between editions: saves battery
+MORNING_TRIES = 2           # attempts at each scheduled edition, 30 s apart
 
 display = board.DISPLAY
 display.rotation = 270      # portrait, 480 x 800
@@ -567,7 +567,7 @@ def read_pages(meta, start_page=1):
 # ----------------------------------------------------------------------------- sleep
 
 def sleep_until_next(meta, retry=False):
-    secs = 2 * 60 * 60          # clock unknown: check back in a couple of hours
+    secs = 3 * 60 * 60          # clock unknown: check back in a few hours
     if retry:
         secs = RETRY_SECONDS
     elif meta and clock_ok() and meta.get("next_wake_utc"):
@@ -581,6 +581,15 @@ def sleep_until_next(meta, retry=False):
 
 
 WAKE_FLAG = DIR + "/wake.flag"
+DEEP_OK = DIR + "/deep.ok"
+
+
+def deep_ok():
+    try:
+        os.stat(DEEP_OK)
+        return True
+    except OSError:
+        return False
 
 
 def deep_sleep(secs):
@@ -603,6 +612,15 @@ def deep_sleep(secs):
         alarms.append(alarm.pin.PinAlarm(pin=board.BUTTON, value=False, pull=True))
     except Exception as exc:
         log("pin alarm unavailable:", exc)
+    if deep_ok():
+        # deep sleep uses far less battery. If its wake lands in safe mode, safemode.py
+        # restarts us and the flag below says what was going on.
+        try:
+            with open(WAKE_FLAG, "w") as f:
+                f.write("deep 1 %d" % (time.time() + secs if clock_ok() else 0))
+        except OSError:
+            pass
+        alarm.exit_and_deep_sleep_until_alarms(*alarms)
     woke = alarm.light_sleep_until_alarms(*alarms)
     kind = "button" if isinstance(woke, alarm.pin.PinAlarm) else "timer"
     if kind == "button":                # wait for the power button to be let go
@@ -635,6 +653,10 @@ def wake_kind():
     """(kind, attempt): kind is 'button', 'timer', 'update' or 'first' (power-on / unplanned restart)."""
     w = alarm.wake_alarm
     if w is not None:
+        try:
+            os.remove(WAKE_FLAG)
+        except OSError:
+            pass
         return ("button" if isinstance(w, alarm.pin.PinAlarm) else "timer"), 1
     try:
         with open(WAKE_FLAG) as f:
@@ -644,7 +666,9 @@ def wake_kind():
         attempt = int(parts[1]) if len(parts) > 1 else 1
         epoch = int(parts[2]) if len(parts) > 2 else 0
         if epoch and not clock_ok():
-            rtc.RTC().datetime = time.localtime(epoch + 4)
+            rtc.RTC().datetime = time.localtime(epoch + (0 if kind == "deep" else 4))
+        if kind == "deep":          # woke from deep sleep through safe mode: reason unknown
+            return "first", 1
         if kind in ("button", "timer", "update"):
             return kind, attempt
     except (OSError, ValueError, IndexError):
@@ -663,6 +687,11 @@ def safe_mode_check(meta):
             n = nvm[2]
             reason = bytes(nvm[4:4 + n]).decode() if 0 < n <= 20 else "?"
             log("recovered from safe mode:", reason)
+            if "USER" in reason:    # safemode.py rescues button safe mode: deep sleep is safe
+                try:
+                    open(DEEP_OK, "w").close()
+                except OSError:
+                    pass
             note("safe mode (%s), restarted" % reason[:14], meta)
             nvm[1] = 0
     except Exception as exc:
