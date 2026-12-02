@@ -15,7 +15,8 @@ HOST = "tinmin18.github.io"
 BASE = "/Daily-News/x4/"
 
 if not wifi.radio.connected:
-    wifi.radio.connect(os.getenv("CIRCUITPY_WIFI_SSID"), os.getenv("CIRCUITPY_WIFI_PASSWORD"))
+    wifi.radio.connect(os.getenv("MR_WIFI_SSID") or os.getenv("CIRCUITPY_WIFI_SSID"),
+                       os.getenv("MR_WIFI_PASSWORD") or os.getenv("CIRCUITPY_WIFI_PASSWORD"))
 pool = socketpool.SocketPool(wifi.radio)
 ctx = ssl.create_default_context()
 

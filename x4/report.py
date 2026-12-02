@@ -238,10 +238,34 @@ def known_networks():
                 nets[n["ssid"]] = n.get("password", "")
     except (OSError, ValueError):
         pass
-    s = os.getenv("CIRCUITPY_WIFI_SSID")
-    if s and s not in nets:
-        nets[s] = os.getenv("CIRCUITPY_WIFI_PASSWORD") or ""
+    for key in ("MR_WIFI", "CIRCUITPY_WIFI"):
+        s = os.getenv(key + "_SSID")
+        if s and s not in nets:
+            nets[s] = os.getenv(key + "_PASSWORD") or ""
     return nets
+
+
+def migrate_settings():
+    """CIRCUITPY_WIFI_* in settings.toml makes CircuitPython join Wi-Fi and run its web server
+    on every start, using memory the downloads need. Rename them so only The Report connects."""
+    try:
+        with open("/settings.toml") as f:
+            text = f.read()
+    except OSError:
+        return
+    if "CIRCUITPY_WIFI_SSID" not in text:
+        return
+    try:
+        with open("/settings.toml", "w") as f:
+            f.write(text.replace("CIRCUITPY_WIFI_SSID", "MR_WIFI_SSID")
+                        .replace("CIRCUITPY_WIFI_PASSWORD", "MR_WIFI_PASSWORD"))
+        log("settings.toml: Wi-Fi now joined by The Report only")
+    except OSError as exc:
+        log("settings migrate:", exc)
+        return
+    import microcontroller
+    microcontroller.on_next_reset(microcontroller.RunMode.NORMAL)
+    microcontroller.reset()
 
 
 def remember_network(ssid, password):
@@ -527,19 +551,8 @@ def read_pages(meta, start_page=1):
             if held >= 1.0:
                 log("update requested")
                 show_message("Updating...", "Looking for the latest paper")
-                try:
-                    if update(wifi_timeout=15):
-                        meta = load_meta()
-                        page = 1
-                    else:
-                        show_message("Up to date", "You have the latest paper")
-                        time.sleep(2)
-                except Exception as exc:
-                    log("update failed:", repr(exc))
-                    show_message("Couldn't update", "No Wi-Fi or newsroom unreachable")
-                    time.sleep(2)
-                on_status = False
-                show_page(page)
+                release(buttons)
+                restart_as("update")
             elif on_status:
                 on_status = False
                 show_page(page)
@@ -592,11 +605,6 @@ def deep_sleep(secs):
         log("pin alarm unavailable:", exc)
     woke = alarm.light_sleep_until_alarms(*alarms)
     kind = "button" if isinstance(woke, alarm.pin.PinAlarm) else "timer"
-    try:
-        with open(WAKE_FLAG, "w") as f:
-            f.write(kind)
-    except OSError:
-        pass
     if kind == "button":                # wait for the power button to be let go
         try:
             import digitalio
@@ -608,34 +616,70 @@ def deep_sleep(secs):
             pin.deinit()
         except Exception:
             pass
+    restart_as(kind)
+
+
+def restart_as(kind, attempt=1):
+    """Restart with fresh memory, remembering why (and the time: a restart loses the clock)."""
+    import microcontroller
+    try:
+        with open(WAKE_FLAG, "w") as f:
+            f.write("%s %d %d" % (kind, attempt, time.time() if clock_ok() else 0))
+    except OSError:
+        pass
     microcontroller.on_next_reset(microcontroller.RunMode.NORMAL)
     microcontroller.reset()
 
 
 def wake_kind():
-    """'button', 'timer' or 'first' (power-on or a restart we didn't plan)."""
+    """(kind, attempt): kind is 'button', 'timer', 'update' or 'first' (power-on / unplanned restart)."""
     w = alarm.wake_alarm
     if w is not None:
-        return "button" if isinstance(w, alarm.pin.PinAlarm) else "timer"
+        return ("button" if isinstance(w, alarm.pin.PinAlarm) else "timer"), 1
     try:
         with open(WAKE_FLAG) as f:
-            kind = f.read().strip()
+            parts = f.read().split()
         os.remove(WAKE_FLAG)
-        if kind in ("button", "timer"):
-            return kind
-    except OSError:
+        kind = parts[0]
+        attempt = int(parts[1]) if len(parts) > 1 else 1
+        epoch = int(parts[2]) if len(parts) > 2 else 0
+        if epoch and not clock_ok():
+            rtc.RTC().datetime = time.localtime(epoch + 4)
+        if kind in ("button", "timer", "update"):
+            return kind, attempt
+    except (OSError, ValueError, IndexError):
         pass
-    return "first"
+    return "first", 1
 
 
 # ----------------------------------------------------------------------------- main
 
 def main():
-    kind = wake_kind()
+    migrate_settings()
+    kind, attempt = wake_kind()
     meta = load_meta()
     by_button = kind == "button"
     first_boot = kind == "first"
-    log("wake:", "button" if by_button else ("first boot" if first_boot else "timer"))
+    log("wake:", {"first": "first boot"}.get(kind, kind), "" if attempt == 1 else "(try %d)" % attempt)
+
+    if kind == "update":        # asked for from the Status page; runs on a fresh start
+        show_message("Updating...", "Looking for the latest paper")
+        try:
+            if update(wifi_timeout=15):
+                meta = load_meta()
+                note("manual update: new paper", meta)
+            else:
+                note("manual update: current", meta)
+                show_message("Up to date", "You have the latest paper")
+                time.sleep(2)
+        except Exception as exc:
+            log("update failed:", repr(exc))
+            note("manual update failed", meta)
+            show_message("Couldn't update", "No Wi-Fi or newsroom unreachable")
+            time.sleep(3)
+        show_page(1)
+        read_pages(meta)
+        sleep_until_next(meta)
     if first_boot:
         alarm.sleep_memory[1] = 0
 
@@ -679,23 +723,21 @@ def main():
 
     # timer wake: fetch the morning paper, then sleep on its cover
     retry = False
-    for attempt in range(1, MORNING_TRIES + 1):
-        try:
-            if update():
-                meta = load_meta()
-                note("auto-update OK", meta)
-                show_cover()
-            else:
-                note("auto: no new paper yet", meta)
-                retry = alarm.sleep_memory[1] < MAX_RETRIES
-            break
-        except Exception as exc:
-            log("update try %d failed: %r" % (attempt, exc))
-            if attempt == MORNING_TRIES:
-                note("auto-update failed: %s" % repr(exc)[:20], meta)
-                retry = alarm.sleep_memory[1] < MAX_RETRIES
-            else:
-                time.sleep(60)
+    try:
+        if update():
+            meta = load_meta()
+            note("auto-update OK", meta)
+            show_cover()
+        else:
+            note("auto: no new paper yet", meta)
+            retry = alarm.sleep_memory[1] < MAX_RETRIES
+    except Exception as exc:
+        log("update try %d failed: %r" % (attempt, exc))
+        if attempt < MORNING_TRIES:     # try again shortly, with fresh memory
+            time.sleep(30)
+            restart_as("timer", attempt + 1)
+        note("auto-update failed: %s" % repr(exc)[:20], meta)
+        retry = alarm.sleep_memory[1] < MAX_RETRIES
     sleep_until_next(meta, retry)
 
 

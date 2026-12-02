@@ -24,7 +24,7 @@ Your daily GitHub job publishes the program and all its libraries to your site. 
 The leading `xx=0;` is there because some web terminals drop the first pasted character.
 
 ```
-xx=0;exec("import wifi,socketpool,ssl,os\nif not wifi.radio.connected: wifi.radio.connect(os.getenv('CIRCUITPY_WIFI_SSID'),os.getenv('CIRCUITPY_WIFI_PASSWORD'))\nP=socketpool.SocketPool(wifi.radio)\ns=ssl.create_default_context().wrap_socket(P.socket(P.AF_INET,P.SOCK_STREAM),server_hostname='tinmin18.github.io')\ns.connect(('tinmin18.github.io',443))\ns.send(b'GET /Daily-News/x4/install.py HTTP/1.0\\r\\nHost: tinmin18.github.io\\r\\n\\r\\n')\nd=b''\nb=bytearray(1024)\nwhile True:\n try: n=s.recv_into(b)\n except OSError: n=0\n if not n: break\n d+=b[:n]\ns.close()\nexec(d.split(b'\\r\\n\\r\\n',1)[1])\n")
+xx=0;exec("import wifi,socketpool,ssl,os\nif not wifi.radio.connected: wifi.radio.connect(os.getenv('MR_WIFI_SSID') or os.getenv('CIRCUITPY_WIFI_SSID'),os.getenv('MR_WIFI_PASSWORD') or os.getenv('CIRCUITPY_WIFI_PASSWORD'))\nP=socketpool.SocketPool(wifi.radio)\ns=ssl.create_default_context().wrap_socket(P.socket(P.AF_INET,P.SOCK_STREAM),server_hostname='tinmin18.github.io')\ns.connect(('tinmin18.github.io',443))\ns.send(b'GET /Daily-News/x4/install.py HTTP/1.0\\r\\nHost: tinmin18.github.io\\r\\n\\r\\n')\nd=b''\nb=bytearray(1024)\nwhile True:\n try: n=s.recv_into(b)\n except OSError: n=0\n if not n: break\n d+=b[:n]\ns.close()\nexec(d.split(b'\\r\\n\\r\\n',1)[1])\n")
 ```
 
 It shows "Fetching today's paper…", then the front page. Turn pages with the buttons; after two
