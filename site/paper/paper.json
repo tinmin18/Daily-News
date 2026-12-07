@@ -1,18 +1,18 @@
 {
-  "id": "2026-12-07-morning",
-  "edition": "Morning",
-  "pages": 9,
+  "id": "2026-12-07-afternoon",
+  "edition": "Afternoon",
+  "pages": 8,
   "sleep": "sleep.bmp",
   "sections": [
     1,
     2,
+    6,
     7,
-    8,
-    9
+    8
   ],
-  "generated": "2026-12-07T05:42:34-08:00",
-  "next_wake_utc": "2026-12-07T14:15:00Z",
-  "generated_local": "Mon Dec 7, 5:42 am",
+  "generated": "2026-12-07T12:37:25-08:00",
+  "next_wake_utc": "2026-12-08T01:15:00Z",
+  "generated_local": "Mon Dec 7, 12:37 pm",
   "utc_offset_hours": -8,
-  "next_wake_local": "Mon 6:15 am"
+  "next_wake_local": "Mon 5:15 pm"
 }
