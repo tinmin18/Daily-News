@@ -531,7 +531,7 @@ def _front(paper) -> Image.Image:
     # top stories with summaries fill the rest of the page
     stories = list(paper.get("front_stories") or [])
     if stories:
-        d.text((M, y), "TOP STORIES", font=F["kicker"], fill=0)
+        d.text((M, y), "TOP STORY" if len(stories) == 1 else "TOP STORIES", font=F["kicker"], fill=0)
         y += _lh(F["kicker"]) + 4
         bottom = H - FOOT - 8
         fitted, room = [], bottom - y
