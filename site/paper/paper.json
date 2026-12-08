@@ -1,6 +1,6 @@
 {
-  "id": "2026-12-07-evening",
-  "edition": "Evening",
+  "id": "2026-12-08-morning",
+  "edition": "Morning",
   "pages": 9,
   "sleep": "sleep.bmp",
   "sections": [
@@ -10,9 +10,9 @@
     8,
     9
   ],
-  "generated": "2026-12-07T20:48:05-08:00",
+  "generated": "2026-12-08T05:39:16-08:00",
   "next_wake_utc": "2026-12-08T14:15:00Z",
-  "generated_local": "Mon Dec 7, 8:48 pm",
+  "generated_local": "Tue Dec 8, 5:39 am",
   "utc_offset_hours": -8,
   "next_wake_local": "Tue 6:15 am"
 }
