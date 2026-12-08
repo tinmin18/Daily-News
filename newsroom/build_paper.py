@@ -192,10 +192,14 @@ def add_leads(sections, by_id, profile=None, workers=8):
     picks, jobs = [], []
     for sec in sections:
         c = cfg.get(sec["name"], {})
-        for st in sec["stories"]:
+        for i, st in enumerate(sec["stories"]):
             picks.append(st)
             src = by_id[st["id"]]
-            jobs.append((src["link"], src.get("html", ""), c.get("summary_sentences", 3), c.get("summary_words", 55)))
+            if i == 0 and c.get("front"):   # front-page lead: longer; the page trims it to fit
+                n, w = c.get("front_sentences", 10), c.get("front_words", 150)
+            else:
+                n, w = c.get("summary_sentences", 3), c.get("summary_words", 55)
+            jobs.append((src["link"], src.get("html", ""), n, w))
     with ThreadPoolExecutor(workers) as pool:
         leads = list(pool.map(lambda j: lead_paragraph(*j), jobs))
     got = 0
