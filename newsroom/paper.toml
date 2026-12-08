@@ -61,7 +61,7 @@ skip = [
 "esp32" = 3
 "xteink" = 6
 
-# How many stories each section gets (front page takes the first National and World story).
+# How many stories each section gets (front page leads with the top National story, full length).
 [[section]]
 name = "National"
 stories = 10
@@ -81,7 +81,7 @@ name = "World"
 summary_words = 40
 summary_lines = 6
 stories = 5
-front = 1
+front = 0
 feeds = [
   # plus world stories routed from the Axios feed above
   { name = "BBC", url = "https://feeds.bbci.co.uk/news/world/rss.xml" },
