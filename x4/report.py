@@ -566,14 +566,32 @@ def read_pages(meta, start_page=1):
 
 # ----------------------------------------------------------------------------- sleep
 
+EDITION_WAKES = ((6, 15), (12, 15), (17, 15))   # local times, as in newsroom/paper.toml
+
+
+def until_next_edition(meta):
+    """Seconds until the next scheduled edition wake (at least 5 minutes away)."""
+    off = (meta or {}).get("utc_offset_hours", -8)
+    now = time.time() + int(off * 3600)
+    day = now - now % 86400
+    for add in (0, 86400):
+        for h, m in EDITION_WAKES:
+            t = day + add + h * 3600 + m * 60
+            if t - now >= 5 * 60:
+                return t - now
+    return 6 * 60 * 60
+
+
 def sleep_until_next(meta, retry=False):
     secs = 3 * 60 * 60          # clock unknown: check back in a few hours
     if retry:
         secs = RETRY_SECONDS
-    elif meta and clock_ok() and meta.get("next_wake_utc"):
-        secs = time.mktime(parse_iso_utc(meta["next_wake_utc"])) - time.time()
-        if secs < 10 * 60:
-            secs = RETRY_SECONDS
+    elif clock_ok():
+        secs = 0
+        if meta and meta.get("next_wake_utc"):
+            secs = time.mktime(parse_iso_utc(meta["next_wake_utc"])) - time.time()
+        if secs < 10 * 60:          # that edition already passed: wait for the next one
+            secs = until_next_edition(meta)
         secs = min(secs, 30 * 60 * 60)
     log("sleeping %d minutes" % (secs // 60))
     alarm.sleep_memory[1] = min(alarm.sleep_memory[1] + 1, 250) if retry else 0
