@@ -246,22 +246,32 @@ def known_networks():
 
 
 def migrate_settings():
-    """CIRCUITPY_WIFI_* in settings.toml makes CircuitPython join Wi-Fi and run its web server
-    on every start, using memory the downloads need. Rename them so only The Report connects."""
+    """Fix up settings.toml, then restart once if anything changed.
+
+    - CIRCUITPY_WIFI_* makes CircuitPython join Wi-Fi and run its web server on every
+      start, using memory the downloads need: rename them so only The Report connects.
+    - On the X4 the power button is CircuitPython's "boot button". Holding it during the
+      first second after power-on (which is how you turn it on) means safe mode.
+      CIRCUITPY_SAFE_MODE_DELAY = 0 skips that check entirely."""
     try:
         with open("/settings.toml") as f:
             text = f.read()
     except OSError:
-        return
-    if "CIRCUITPY_WIFI_SSID" not in text:
+        text = ""
+    new = text.replace("CIRCUITPY_WIFI_SSID", "MR_WIFI_SSID").replace(
+        "CIRCUITPY_WIFI_PASSWORD", "MR_WIFI_PASSWORD")
+    if "CIRCUITPY_SAFE_MODE_DELAY" not in new:
+        if new and not new.endswith("\n"):
+            new += "\n"
+        new += "CIRCUITPY_SAFE_MODE_DELAY = 0\n"
+    if new == text:
         return
     try:
         with open("/settings.toml", "w") as f:
-            f.write(text.replace("CIRCUITPY_WIFI_SSID", "MR_WIFI_SSID")
-                        .replace("CIRCUITPY_WIFI_PASSWORD", "MR_WIFI_PASSWORD"))
-        log("settings.toml: Wi-Fi now joined by The Report only")
+            f.write(new)
+        log("settings.toml updated (Wi-Fi by The Report only; no boot-button safe mode)")
     except OSError as exc:
-        log("settings migrate:", exc)
+        log("settings update:", exc)
         return
     import microcontroller
     microcontroller.on_next_reset(microcontroller.RunMode.NORMAL)
@@ -603,6 +613,9 @@ DEEP_OK = DIR + "/deep.ok"
 
 
 def deep_ok():
+    """Deep sleep is safe once the boot-button safe-mode check is switched off."""
+    if str(os.getenv("CIRCUITPY_SAFE_MODE_DELAY")) in ("0", "0.0"):
+        return True
     try:
         os.stat(DEEP_OK)
         return True
