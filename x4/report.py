@@ -454,8 +454,8 @@ def action_for(name):
     """Button name from the helper library -> what it does."""
     n = (name or "").lower()
     for key, act in (("power", "sleep"), ("confirm", "status"), ("back", "front"),
-                     ("left", "prev_section"), ("right", "next_section"),
-                     ("up", "prev_page"), ("down", "next_page")):
+                     ("left", "prev_page"), ("right", "next_page"),          # front buttons
+                     ("up", "prev_section"), ("down", "next_section")):      # side buttons
         if key in n:
             return act
     return "next_page"

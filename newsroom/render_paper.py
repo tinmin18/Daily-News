@@ -30,7 +30,7 @@ W, H = 480, 800
 M = 20                      # side margin
 FOOT = 34                   # button-hint bar height
 # Where the four front buttons sit under the screen (x centres) and what each does.
-BUTTONS = [(60, "home", "Front"), (180, "info", "Status"), (300, "prev", "Section"), (420, "next", "Section")]
+BUTTONS = [(60, "home", "Front"), (180, "info", "Status"), (300, "prev", "Page"), (420, "next", "Page")]
 FONT_DIR = Path(__file__).with_name("fonts")
 
 
