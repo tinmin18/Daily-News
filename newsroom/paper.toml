@@ -72,18 +72,20 @@ summary_words = 80
 summary_lines = 11
 feeds = [
   # Axios top stories; world-tagged ones go to the World section
-  { name = "Axios", url = "https://api.axios.com/feed/top/", world_to = "World" },
-  { name = "Axios", url = "https://api.axios.com/feed/audience/national", world_to = "World" },
+  { name = "Axios", url = "https://api.axios.com/feed/top/", world_to = "World", priority = 2 },
+  { name = "Axios", url = "https://api.axios.com/feed/audience/national", world_to = "World", priority = 2 },
 ]
 
 [[section]]
 name = "World"
-summary_words = 40
-summary_lines = 6
+summary_sentences = 4
+summary_words = 70
+summary_lines = 9
 stories = 5
 front = 0
 feeds = [
-  # plus world stories routed from the Axios feed above
+  # Axios world stories (routed from the feeds above) come first;
+  # BBC only fills in when Axios has fewer world stories than the page holds
   { name = "BBC", url = "https://feeds.bbci.co.uk/news/world/rss.xml" },
 ]
 
