@@ -5,7 +5,7 @@ place = "Felton, CA"
 timezone = "America/Los_Angeles"
 lookback_hours = 30
 # Axios topic tags that send a story to World instead of National
-world_pattern = "(?<!\\w)(world|global|foreign|international|ukraine|ukrainian|russia|russian|putin|kremlin|china|chinese|beijing|xi jinping|taiwan|japan|korea|india|pakistan|israel|israeli|gaza|hamas|hezbollah|lebanon|iran|syria|saudi|yemen|europe|european|e\\.u\\.|nato|u\\.n\\.|united nations|britain|british|u\\.k\\.|london|france|french|paris|germany|german|italy|spain|poland|zelensky|netanyahu|mexico|mexican|canada|canadian|venezuela|brazil|argentina|africa|sudan|haiti|australia|asia|middle east|latin america)(?!\\w)"
+world_pattern = "(?<!\\w)(ukraine|ukrainian|russia|russian|putin|kremlin|china|chinese|beijing|xi jinping|taiwan|japan|korea|india|pakistan|israel|israeli|gaza|hamas|hezbollah|lebanon|iran|syria|saudi|yemen|europe|european|e\\.u\\.|nato|u\\.n\\.|united nations|britain|british|u\\.k\\.|london|france|french|paris|germany|german|italy|spain|poland|zelensky|netanyahu|mexico|mexican|canada|canadian|venezuela|brazil|argentina|africa|sudan|haiti|australia|asia|middle east|latin america)(?!\\w)"
 
 # Three editions a day. `starts` = local time from which a build counts as that edition;
 # `wake` = when the X4 wakes to fetch it (the GitHub job runs about an hour earlier).

@@ -217,13 +217,24 @@ def _draw_story(draw, y, st, width, small=False) -> int:
     return y + 7
 
 
-def _fill(draw, y, bottom, stories, small=False) -> tuple[int, list]:
-    """Place stories top-down; a story too tall for the space left is held for the next page."""
+def _fill(draw, y, bottom, stories, small=False, last_page=False) -> tuple[int, list]:
+    """Place stories top-down; a story too tall for the space left is held for the next page.
+    On a section's last page, the first story that doesn't fit is shortened to the whole
+    sentences that do fit (at least two), rather than leaving the space empty."""
     width = W - 2 * M
     left = []
     for st in stories:
         if y + _story_height(draw, st, width, small) <= bottom:
             y = _draw_story(draw, y, st, width, small)
+        elif last_page and not left and st.get("summary"):
+            sents = _sentences(st["summary"])
+            for n in range(len(sents) - 1, 1, -1):
+                st2 = dict(st, summary=" ".join(sents[:n]), lines=40)
+                if y + _story_height(draw, st2, width, small) <= bottom:
+                    y = _draw_story(draw, y, st2, width, small)
+                    break
+            else:
+                left.append(st)
         else:
             left.append(st)
     return y, left
@@ -579,7 +590,8 @@ def _inside_pages(paper) -> list[tuple[Image.Image, str]]:
                 if n == 0 and by_name[name].get("markets"):
                     y = _markets(img, d, y, by_name[name]["markets"],
                                  by_name[name].get("markets_label", "Your stocks  ·  last close"))
-                _, stories = _fill(d, y, H - FOOT - 8, stories)
+                last = n == plan.get("max_pages", 1) - 1
+                _, stories = _fill(d, y, H - FOOT - 8, stories, last_page=last)
                 pages.append((img, name))
     return pages
 
