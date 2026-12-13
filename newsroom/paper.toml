@@ -81,7 +81,7 @@ name = "World"
 summary_sentences = 4
 summary_words = 70
 summary_lines = 9
-stories = 5
+stories = 6
 front = 0
 feeds = [
   # Axios world stories (routed from the feeds above) come first;
@@ -122,7 +122,7 @@ max_pages = 5
 
 [[layout]]
 sections = ["World"]
-max_pages = 1
+max_pages = 2
 
 [[layout]]
 sections = ["Santa Cruz County"]
