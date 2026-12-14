@@ -162,11 +162,19 @@ def show_cover():
         show_message("The Morning Report", "Press the power button to read")
 
 
-def show_page(n):
+def show_page(n, marker_y=None, path=None):
+    """Show a paper page (or any page file), optionally with a pointer beside one headline."""
     gc.collect()
-    bmp = displayio.OnDiskBitmap("%s/%s.bmp" % (DIR, n))
+    bmp = displayio.OnDiskBitmap(path or "%s/%s.bmp" % (DIR, n))
     group = displayio.Group()
     group.append(displayio.TileGrid(bmp, pixel_shader=bmp.pixel_shader))
+    if marker_y is not None:
+        import vectorio
+        pal = displayio.Palette(1)
+        pal[0] = 0x000000
+        y = int(marker_y) + 4
+        group.append(vectorio.Polygon(pixel_shader=pal, x=0, y=0,
+                                      points=[(2, y), (15, y + 9), (2, y + 18)]))
     try:  # battery in the middle of the footer
         pct = int(battery.percentage)
         lbl = label.Label(terminalio.FONT, text=" %d%% " % pct, color=0x000000, background_color=0xFFFFFF)
@@ -222,7 +230,7 @@ def show_status(meta):
         lines.append("")
         lines.append("Recent:")
         lines.extend("  " + h for h in hist)
-    show_message("Status", "\n".join(lines) + "\n\nAny button: back\nHold Confirm: update now\nHold Back: Wi-Fi setup", left=True)
+    show_message("Status", "\n".join(lines) + "\n\nConfirm: update now\nRight: Wi-Fi setup\nAny other button: back", left=True)
 
 
 def show_message(title, body, left=False):
@@ -451,7 +459,60 @@ def update(wifi_timeout=None):
     with open(DIR + "/paper.json", "w") as f:
         json.dump(meta, f)
     log("new paper", meta["id"], meta["pages"], "pages")
+    try:
+        get_more(session, meta, version)
+    except Exception as exc:          # the paper itself is in; Read more is a bonus
+        log("read more:", repr(exc))
     return True
+
+
+MORE_DIR = DIR + "/more"
+
+
+def get_more(session, meta, version):
+    """Download the longer "Read more" pages, replacing the previous edition's."""
+    files = meta.get("more_files") or []
+    try:
+        os.mkdir(MORE_DIR)
+    except OSError:
+        pass
+    for old in os.listdir(MORE_DIR):      # old edition's articles go first
+        try:
+            os.remove(MORE_DIR + "/" + old)
+        except OSError:
+            pass
+    if not files:
+        return
+    st = os.statvfs("/")
+    free = st[0] * st[4]
+    need = len(files) * 49000 + 300000
+    if free < need:
+        log("read more: not enough room (%d KB free, %d KB needed)" % (free // 1024, need // 1024))
+        return
+    fails = got = 0
+    for name in files:
+        gc.collect()
+        try:
+            r = session.get("%s/%s?v=%s" % (PAPER_URL, name, version), timeout=HTTP_TIMEOUT)
+            try:
+                if r.status_code != 200:
+                    raise OSError("HTTP %d" % r.status_code)
+                with open(MORE_DIR + "/" + name, "wb") as f:
+                    for chunk in r.iter_content(chunk_size=2048):
+                        f.write(chunk)
+            finally:
+                r.close()
+            got += 1
+        except Exception as exc:
+            fails += 1
+            log("  %s failed: %r" % (name, exc))
+            try:
+                os.remove(MORE_DIR + "/" + name)
+            except OSError:
+                pass
+            if fails >= 3:                # Wi-Fi is struggling: stop, save the battery
+                break
+    log("read more: %d/%d pages" % (got, len(files)))
 
 
 # ----------------------------------------------------------------------------- Wi-Fi setup
@@ -515,7 +576,26 @@ def release(obj):
 _held = []   # button helpers in use, freed if anything crashes
 
 
+HOLD_SECONDS = 1.5
+BACK, CONFIRM = 0, 1
+
+
+def article_path(sid, k):
+    return "%s/m%d_%d.bmp" % (MORE_DIR, sid, k)
+
+
+def has_file(path):
+    try:
+        os.stat(path)
+        return True
+    except OSError:
+        return False
+
+
 def read_pages(meta, start_page=1):
+    """Button loop. Modes: page (reading the paper), select (choosing a story for Read more),
+    article (reading a longer story), status. Taps act the moment a button goes down;
+    holding Back for 1.5 s opens Status."""
     global _poller
     buttons = InputManager()
     _held.append(buttons)
@@ -523,60 +603,54 @@ def read_pages(meta, start_page=1):
     del _pending[:]
     del _pending_rel[:]
     page = start_page
-    on_status = False
+    mode = "page"
+    sel = 0                 # chosen story on this page (select / article mode)
+    art_k = 1               # page within the article
+    back_t0 = None          # when Back went down (for hold -> Status)
     woke = last = time.monotonic()
+
+    def entries():
+        return (meta.get("more") or {}).get(str(page)) or []
+
+    def show_article():
+        e = entries()[sel]
+        path = article_path(e[1], art_k)
+        if has_file(path):
+            show_page(None, path=path)
+        else:
+            show_message("Read more", "This story's longer version\nwasn't downloaded.\n\nBack: return")
+
     while time.monotonic() - last < IDLE_SECONDS:
         buttons.update()
         pressed = _pending[:] + [i for i in range(7) if buttons.any_pressed and buttons.was_pressed(i)]
         del _pending[:]
-        released = _pending_rel[:]
         del _pending_rel[:]
-        if buttons.any_released:
-            held_now = buttons.held_time or 0
-            released += [(i, held_now) for i in range(7) if buttons.was_released(i)]
-        target = page                         # several quick presses -> one screen refresh
+        now = time.monotonic()
+        if buttons.is_pressed(BACK):
+            if back_t0 is not None and now - back_t0 >= HOLD_SECONDS and mode != "status":
+                back_t0 = None
+                mode = "status"
+                last = now
+                show_status(meta)
+                continue
+        else:
+            back_t0 = None
+        target, redraw = page, False
         for i in pressed:
-            name = buttons.button_name(i)
-            act = action_for(name)
-            log("button", i, name, "->", act)
+            act = action_for(buttons.button_name(i))
+            log("button", i, buttons.button_name(i), "->", act, "(%s)" % mode)
             last = time.monotonic()
-            if act == "status":
-                continue                      # decided on release: tap = status, hold = update
-            if act == "front" and on_status:
-                continue                      # on Status: tap Back = leave, hold Back = Wi-Fi setup
             if act == "sleep":
-                if time.monotonic() - woke < 2:   # the press that woke us
+                if last - woke < 2:           # the press that woke us
                     continue
                 last = -IDLE_SECONDS
                 break
-            if on_status:                     # any button leaves the status page
-                on_status = False
-                show_page(page)
-                target = page
-                continue
-            pages = meta["pages"]
-            new = target
-            if act == "front":
-                new = 1
-            elif act == "next_page":
-                new = min(pages, target + 1)
-            elif act == "prev_page":
-                new = max(1, target - 1)
-            elif act == "next_section":
-                new = section_jump(meta, target, 1)
-            elif act == "prev_section":
-                new = section_jump(meta, target, -1)
-            target = new
-        if target != page and not on_status and last > 0:
-            page = target
-            show_page(page)
-        for i, held in released:
-            rel = action_for(buttons.button_name(i))
-            if rel == "front" and on_status:
-                last = time.monotonic()
-                on_status = False
-                if held >= 1.0:
-                    # restart into setup mode so it has the whole memory to itself
+            if mode == "status":
+                if act == "status":           # Confirm: update now, on a fresh start
+                    show_message("Updating...", "Looking for the latest paper")
+                    release(buttons)
+                    restart_as("update")
+                if act == "next_page":        # Right: Wi-Fi setup, on a fresh start
                     show_message("Wi-Fi setup", "Restarting into setup...")
                     try:
                         with open(SETUP_FLAG, "w") as f:
@@ -587,22 +661,64 @@ def read_pages(meta, start_page=1):
                     import microcontroller
                     microcontroller.on_next_reset(microcontroller.RunMode.NORMAL)
                     microcontroller.reset()
-                show_page(page)
+                mode, redraw = "page", True   # any other button: back to the paper
                 continue
-            if rel != "status":
+            if act == "front":
+                back_t0 = time.monotonic()    # keep holding for Status
+                if mode in ("select", "article"):
+                    mode, redraw = "page", True   # Back leaves Read more
+                    continue
+                target = 1
                 continue
-            last = time.monotonic()
-            if held >= 1.0:
-                log("update requested")
-                show_message("Updating...", "Looking for the latest paper")
-                release(buttons)
-                restart_as("update")
-            elif on_status:
-                on_status = False
-                show_page(page)
-            else:
-                on_status = True
-                show_status(meta)
+            if mode == "article":
+                n = entries()[sel][2]
+                if act == "next_page" and art_k < n:
+                    art_k += 1
+                    show_article()
+                elif act == "prev_page" and art_k > 1:
+                    art_k -= 1
+                    show_article()
+                elif act in ("next_section", "prev_section"):   # side buttons: next/previous story
+                    step = 1 if act == "next_section" else -1
+                    if 0 <= sel + step < len(entries()):
+                        sel, art_k = sel + step, 1
+                        show_article()
+                elif act == "status":         # Confirm: close
+                    mode, redraw = "page", True
+                continue
+            if mode == "select":
+                e = entries()
+                if act in ("next_section", "next_page"):
+                    sel = (sel + 1) % len(e)
+                    show_page(page, e[sel][0])
+                elif act in ("prev_section", "prev_page"):
+                    sel = (sel - 1) % len(e)
+                    show_page(page, e[sel][0])
+                elif act == "status":         # Confirm: open the story
+                    mode, art_k = "article", 1
+                    show_article()
+                continue
+            # mode == "page"
+            if act == "status":               # Confirm: choose a story to read more
+                e = entries()
+                if e:
+                    mode, sel = "select", 0
+                    show_page(page, e[0][0])
+                continue
+            pages = meta["pages"]
+            if act == "next_page":
+                target = min(pages, target + 1)
+            elif act == "prev_page":
+                target = max(1, target - 1)
+            elif act == "next_section":
+                target = section_jump(meta, target, 1)
+            elif act == "prev_section":
+                target = section_jump(meta, target, -1)
+        if last < 0:
+            break
+        if mode == "page" and (target != page or redraw):
+            page = target
+            show_page(page)
         time.sleep(0.02)
     _poller = None
     release(buttons)

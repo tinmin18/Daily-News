@@ -30,7 +30,10 @@ W, H = 480, 800
 M = 20                      # side margin
 FOOT = 34                   # button-hint bar height
 # Where the four front buttons sit under the screen (x centres) and what each does.
-BUTTONS = [(60, "home", "Front"), (180, "info", "Status"), (300, "prev", "Page"), (420, "next", "Page")]
+BUTTONS = [(60, "home", "Front"), (180, "more", "More"), (300, "prev", "Page"), (420, "next", "Page")]
+ARTICLE_BUTTONS = [(60, "home", "Back"), (180, "more", "Close"), (300, "prev", "Page"), (420, "next", "Page")]
+ARTICLE_MAX_PAGES = 3
+_PLACED = []                # (headline y, story) for stories with a "Read more" on the page being drawn
 FONT_DIR = Path(__file__).with_name("fonts")
 
 
@@ -126,6 +129,11 @@ def _hint_icon(kind, size=16):
         dr.ellipse([s * .06, s * .06, s * .94, s * .94], outline=0, width=w)
         dr.ellipse([s * .43, s * .22, s * .57, s * .36], fill=0)
         dr.rectangle([s * .44, s * .44, s * .56, s * .78], fill=0)
+    elif kind == "more":
+        # a page with lines of text
+        dr.rectangle([s * .16, s * .06, s * .84, s * .94], outline=0, width=w)
+        for yy in (.3, .5, .7):
+            dr.rectangle([s * .3, s * (yy - .04), s * .7, s * (yy + .04)], fill=0)
     elif kind in ("prev", "next"):
         # two solid triangles: << or >>
         for x0 in (.06, .48):
@@ -137,11 +145,11 @@ def _hint_icon(kind, size=16):
     return im
 
 
-def _footer(img, draw):
+def _footer(img, draw, buttons=None):
     """Button-hint bar: an icon and label above each front button."""
     _rule(draw, H - FOOT, 1)
     f = F["hint"]
-    for x, kind, label in BUTTONS:
+    for x, kind, label in buttons or BUTTONS:
         icon = _hint_icon(kind)
         lw = draw.textlength(label, font=f)
         total = 16 + 4 + lw
@@ -206,6 +214,8 @@ def _fit_story(draw, st, width, max_h):
 
 
 def _draw_story(draw, y, st, width, small=False) -> int:
+    if st.get("more"):
+        _PLACED.append((y, st))
     hf = F["head_s"] if small else F["head"]
     y = _text_block(draw, M, y, st["headline"], hf, width, 3)
     draw.text((M, y), st.get("source", ""), font=F["meta"], fill=0)
@@ -577,6 +587,7 @@ def _inside_pages(paper) -> list[tuple[Image.Image, str]]:
                 y = _section_head(d, top, name)
                 _fill(d, y, bottom, by_name[name]["stories"], small=True)
             pages.append((img, " / ".join(names)))
+            _take_placed(paper, len(pages) + 1)
             continue
         for name in names:
             stories = list(by_name[name]["stories"])
@@ -593,7 +604,60 @@ def _inside_pages(paper) -> list[tuple[Image.Image, str]]:
                 last = n == plan.get("max_pages", 1) - 1
                 _, stories = _fill(d, y, H - FOOT - 8, stories, last_page=last)
                 pages.append((img, name))
+                _take_placed(paper, len(pages) + 1)
     return pages
+
+
+def _take_placed(paper, page_no):
+    paper.setdefault("placed", {})[page_no] = list(_PLACED)
+    del _PLACED[:]
+
+
+def render_article(st, section="") -> list[Image.Image]:
+    """The longer version of a story, over as many pages as it needs (up to a limit)."""
+    width = W - 2 * M
+    bottom = H - FOOT - 10
+    lines = []                       # (text or None for a paragraph gap)
+    probe = ImageDraw.Draw(Image.new("L", (1, 1)))
+    for para in st["more"]:
+        lines += _wrap(probe, para, F["body"], width) + [None]
+    imgs, i = [], 0
+    lh = _lh(F["body"])
+    while i < len(lines) and len(imgs) < ARTICLE_MAX_PAGES:
+        img, d = _new_page()
+        y = 14
+        if not imgs:
+            kick = (section.upper() + "  ·  " if section else "") + "READ MORE"
+            d.text((M, y), kick, font=F["kicker"], fill=0)
+            y += _lh(F["kicker"]) + 4
+            y = _text_block(d, M, y, st["headline"], F["head"], width)
+            d.text((M, y), st.get("source", ""), font=F["meta"], fill=0)
+            y += _lh(F["meta"]) + 4
+            _rule(d, y, 2)
+            y += 10
+        else:
+            head = st["headline"]
+            while d.textlength(head + " (cont.)", font=F["meta"]) > width - 60 and " " in head:
+                head = head.rsplit(" ", 1)[0] + "…"
+            d.text((M, y + 4), head + " (cont.)", font=F["meta"], fill=0)
+            y += _lh(F["meta"]) + 8
+            _rule(d, y, 1)
+            y += 10
+        while i < len(lines) and y + lh <= bottom:
+            if lines[i] is None:
+                y += lh // 2
+            else:
+                d.text((M, y), lines[i], font=F["body"], fill=0)
+                y += lh
+            i += 1
+        imgs.append((img, d))
+    out = []
+    for k, (img, d) in enumerate(imgs, 1):
+        if len(imgs) > 1:
+            _page_no(d, k, len(imgs))
+        _footer(img, d, ARTICLE_BUTTONS)
+        out.append(img.point(lambda p: 255 if p > 150 else 0, mode="1"))
+    return out
 
 
 def render_cover(paper) -> Image.Image:
@@ -659,7 +723,9 @@ def render(paper) -> list[Image.Image]:
             if sec["name"] in paper.get("front_from", ["National", "World"]) and sec["stories"]:
                 picks.append(dict(sec["stories"].pop(0), section=sec["name"]))
         paper["front_stories"] = picks
+    del _PLACED[:]
     front = _front(paper)
+    _take_placed(paper, 1)
     # a lead story that didn't fit on the front page goes back to the top of its section
     for st in paper.get("front_leftover", []):
         for sec in paper["sections"]:
@@ -675,4 +741,13 @@ def render(paper) -> list[Image.Image]:
             _page_no(d, i, total)
         # crisp one-bit for e-ink
         out.append(img.point(lambda p: 255 if p > 150 else 0, mode="1"))
+    # "Read more" pages, numbered in reading order; index: page -> [[headline y, id, pages]]
+    paper["articles"], paper["more_index"] = {}, {}
+    sid = 0
+    for page_no in sorted(paper.get("placed", {})):
+        for y, st in paper["placed"][page_no]:
+            sid += 1
+            imgs = render_article(st, st.get("section", ""))
+            paper["articles"][sid] = imgs
+            paper["more_index"].setdefault(str(page_no), []).append([y, sid, len(imgs)])
     return out

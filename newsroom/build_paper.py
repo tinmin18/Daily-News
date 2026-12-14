@@ -149,17 +149,17 @@ def clean_sentences(text: str) -> str:
     return " ".join(s for s in parts if not JUNK_SENT.search(s.strip())).strip()
 
 
-def lead_paragraph(url: str, html_text: str = "", sentences: int = 3, words: int = 55) -> str:
-    """The article's opening paragraph(s), up to ~2 sentences. '' if not found.
+def article_paragraphs(url: str, html_text: str = "", words: int = 55) -> list[str]:
+    """The article's opening paragraphs, about `words` long. [] if not found.
     Uses `html_text` (e.g. full text from the feed) when given, else fetches `url`."""
     page = html_text
     if not page:
         if not url or "news.google.com" in url:
-            return ""
+            return []
         try:
             page = http_get(url, "text/html").decode("utf-8", "replace")
         except Exception:
-            return ""
+            return []
     page = re.sub(r"(?is)<(script|style|noscript|figure|figcaption|aside|header|footer|nav|form)\b.*?</\1>", " ", page)
     m = None if html_text else re.search(r"(?is)<(article|main)\b.*?</\1>", page)
     scope = m.group(0) if m else page
@@ -171,6 +171,12 @@ def lead_paragraph(url: str, html_text: str = "", sentences: int = 3, words: int
         paras.append(text)
         if sum(len(x.split()) for x in paras) >= words:
             break
+    return paras
+
+
+def lead_paragraph(url: str, html_text: str = "", sentences: int = 3, words: int = 55) -> str:
+    """The article's opening, up to `sentences` sentences / ~`words` words. '' if not found."""
+    paras = article_paragraphs(url, html_text, words)
     return take_sentences(" ".join(paras), sentences, words + 10) if paras else ""
 
 
@@ -189,12 +195,14 @@ def take_sentences(text: str, max_sentences: int, max_words: int) -> str:
 
 
 def add_leads(sections, by_id, profile=None, workers=8):
-    """Replace generic feed blurbs with each article's own opening, fetched in parallel."""
+    """Replace generic feed blurbs with each article's own opening, fetched in parallel.
+    Sections with read_more = true also keep a longer version for the X4's "Read more"."""
     from concurrent.futures import ThreadPoolExecutor
     cfg = {s["name"]: s for s in (profile or {}).get("section", [])}
     picks, jobs = [], []
     for sec in sections:
         c = cfg.get(sec["name"], {})
+        more = c.get("read_more_words", 600) if c.get("read_more") else 0
         for i, st in enumerate(sec["stories"]):
             picks.append(st)
             src = by_id[st["id"]]
@@ -202,15 +210,26 @@ def add_leads(sections, by_id, profile=None, workers=8):
                 n, w = c.get("front_sentences", 10), c.get("front_words", 150)
             else:
                 n, w = c.get("summary_sentences", 3), c.get("summary_words", 55)
-            jobs.append((src["link"], src.get("html", ""), n, w))
+            jobs.append((src["link"], src.get("html", ""), n, w, more))
+
+    def work(job):
+        url, html, n, w, more = job
+        paras = article_paragraphs(url, html, max(w, more))
+        lead = take_sentences(" ".join(paras), n, w + 10) if paras else ""
+        return lead, paras if more else []
+
     with ThreadPoolExecutor(workers) as pool:
-        leads = list(pool.map(lambda j: lead_paragraph(*j), jobs))
-    got = 0
-    for st, lead in zip(picks, leads):
+        results = list(pool.map(work, jobs))
+    got = longer = 0
+    for st, (lead, paras) in zip(picks, results):
         if len(lead.split()) >= 15:
             st["summary"] = lead
             got += 1
-    log(f"  article openings: {got}/{len(picks)}")
+        # only worth a "Read more" if there's clearly more than the summary
+        if sum(len(p.split()) for p in paras) >= len(st.get("summary", "").split()) + 60:
+            st["more"] = paras
+            longer += 1
+    log(f"  article openings: {got}/{len(picks)}; longer versions: {longer}")
 
 
 def first_sentences(text: str, max_words=38) -> str:
@@ -499,6 +518,8 @@ def main() -> int:
             "stories": [{"headline": p.get("headline") or by_id[p["id"]]["title"],
                          "summary": p.get("summary") or first_sentences(by_id[p["id"]]["summary"]),
                          "source": by_id[p["id"]]["source"],
+                         "section": sec["name"],
+                         "more": p.get("more") or [],
                          "lines": sec.get("summary_lines", 4)} for p in picked],
             "markets": mk if sec.get("markets") else None,
             "markets_label": "Your stocks  ·  today's close" if ahead else "Your stocks  ·  last close",
@@ -526,6 +547,12 @@ def main() -> int:
     for i, pg in enumerate(pages, 1):
         pg.save(out / f"{i}.bmp")
     cover.save(out / "sleep.bmp")
+    more_files = []
+    for sid, imgs in paper.get("articles", {}).items():
+        for k, im in enumerate(imgs, 1):
+            name = f"m{sid}_{k}.bmp"
+            im.save(out / name)
+            more_files.append(name)
     sheet = Image.new("L", ((len(pages) + 1) * 490 + 10, 820), 190)
     for i, pg in enumerate([cover] + pages):
         sheet.paste(pg.convert("L"), (10 + i * 490, 10))
@@ -536,6 +563,8 @@ def main() -> int:
         "pages": len(pages),
         "sleep": "sleep.bmp",
         "sections": paper.get("section_pages", [1]),
+        "more": paper.get("more_index", {}),         # page -> [[headline y, story id, pages]]
+        "more_files": more_files,
         "generated": now.isoformat(timespec="seconds"),
         "next_wake_utc": next_wake_utc(profile, now).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "generated_local": f"{now:%a %b} {now.day}, {clock(now)}",

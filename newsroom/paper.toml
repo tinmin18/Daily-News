@@ -64,6 +64,8 @@ skip = [
 # How many stories each section gets (front page leads with the top National story, full length).
 [[section]]
 name = "National"
+read_more = true      # longer version for the X4's Read more
+read_more_words = 450
 stories = 10
 front = 1
 lookback_hours = 48
@@ -78,6 +80,8 @@ feeds = [
 
 [[section]]
 name = "World"
+read_more = true      # longer version for the X4's Read more
+read_more_words = 450
 summary_sentences = 4
 summary_words = 70
 summary_lines = 9
