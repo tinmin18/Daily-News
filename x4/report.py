@@ -123,11 +123,35 @@ def recent_notes(n=4):
 
 # ----------------------------------------------------------------------------- screen
 
+_pending = []       # button presses caught while the screen was busy
+_pending_rel = []   # ...and releases, with how long the button was held
+_poller = None      # set by read_pages so presses during a refresh aren't lost
+
+
+def _poll():
+    if _poller is None:
+        return
+    try:
+        _poller.update()
+        if _poller.any_pressed:
+            _pending.extend(i for i in range(7) if _poller.was_pressed(i))
+        if _poller.any_released:
+            held = _poller.held_time or 0
+            _pending_rel.extend((i, held) for i in range(7) if _poller.was_released(i))
+    except Exception:
+        pass
+
+
 def refresh():
-    wait = display.time_to_refresh
-    if wait > 0:
-        time.sleep(wait)
+    t0 = time.monotonic()
+    while display.time_to_refresh > 0 and time.monotonic() - t0 < 10:
+        _poll()                         # keep listening instead of sleeping blind
+        time.sleep(0.02)
     display.refresh()
+    t0 = time.monotonic()
+    while getattr(display, "busy", False) and time.monotonic() - t0 < 5:
+        _poll()
+        time.sleep(0.02)
 
 
 def show_cover():
@@ -492,15 +516,25 @@ _held = []   # button helpers in use, freed if anything crashes
 
 
 def read_pages(meta, start_page=1):
+    global _poller
     buttons = InputManager()
     _held.append(buttons)
+    _poller = buttons
+    del _pending[:]
+    del _pending_rel[:]
     page = start_page
     on_status = False
     woke = last = time.monotonic()
     while time.monotonic() - last < IDLE_SECONDS:
         buttons.update()
-        pressed = [i for i in range(7) if buttons.any_pressed and buttons.was_pressed(i)]
-        released = [i for i in range(7) if buttons.any_released and buttons.was_released(i)]
+        pressed = _pending[:] + [i for i in range(7) if buttons.any_pressed and buttons.was_pressed(i)]
+        del _pending[:]
+        released = _pending_rel[:]
+        del _pending_rel[:]
+        if buttons.any_released:
+            held_now = buttons.held_time or 0
+            released += [(i, held_now) for i in range(7) if buttons.was_released(i)]
+        target = page                         # several quick presses -> one screen refresh
         for i in pressed:
             name = buttons.button_name(i)
             act = action_for(name)
@@ -518,26 +552,27 @@ def read_pages(meta, start_page=1):
             if on_status:                     # any button leaves the status page
                 on_status = False
                 show_page(page)
+                target = page
                 continue
             pages = meta["pages"]
-            new = page
+            new = target
             if act == "front":
                 new = 1
             elif act == "next_page":
-                new = min(pages, page + 1)
+                new = min(pages, target + 1)
             elif act == "prev_page":
-                new = max(1, page - 1)
+                new = max(1, target - 1)
             elif act == "next_section":
-                new = section_jump(meta, page, 1)
+                new = section_jump(meta, target, 1)
             elif act == "prev_section":
-                new = section_jump(meta, page, -1)
-            if new != page:
-                page = new
-                show_page(page)
-        for i in released:
+                new = section_jump(meta, target, -1)
+            target = new
+        if target != page and not on_status and last > 0:
+            page = target
+            show_page(page)
+        for i, held in released:
             rel = action_for(buttons.button_name(i))
             if rel == "front" and on_status:
-                held = buttons.held_time or 0
                 last = time.monotonic()
                 on_status = False
                 if held >= 1.0:
@@ -556,7 +591,6 @@ def read_pages(meta, start_page=1):
                 continue
             if rel != "status":
                 continue
-            held = buttons.held_time or 0
             last = time.monotonic()
             if held >= 1.0:
                 log("update requested")
@@ -570,6 +604,7 @@ def read_pages(meta, start_page=1):
                 on_status = True
                 show_status(meta)
         time.sleep(0.02)
+    _poller = None
     release(buttons)
     show_cover()
 
