@@ -3,9 +3,10 @@ name: Daily edition
 on:
   schedule:
     # GitHub cron is UTC. PST times shown; each is an hour later during daylight time.
-    - cron: "17 12 * * *"   # Morning   ~4:17 am
-    - cron: "17 19 * * *"   # Afternoon ~11:17 am
-    - cron: "17 0 * * *"    # Evening   ~4:17 pm
+    # Built about an hour before the X4 wakes (5 am, noon, 5 pm), since GitHub can run late.
+    - cron: "7 11 * * *"    # Morning   ~3:07 am
+    - cron: "7 18 * * *"    # Afternoon ~10:07 am
+    - cron: "7 23 * * *"    # Evening   ~3:07 pm
   workflow_dispatch: {}      # "Run workflow" button for an edition on demand
 
 permissions:

@@ -12,17 +12,17 @@ world_pattern = "(?<!\\w)(ukraine|ukrainian|russia|russian|putin|kremlin|china|c
 [[edition]]
 name = "Morning"
 starts = "00:00"
-wake = "06:15"
+wake = "05:00"
 
 [[edition]]
 name = "Afternoon"
-starts = "10:30"
-wake = "12:15"
+starts = "10:00"
+wake = "12:00"
 
 [[edition]]
 name = "Evening"
 starts = "15:00"
-wake = "17:15"
+wake = "17:00"
 tomorrow = true     # tomorrow's weather, tides and sunrise
 
 [curation]

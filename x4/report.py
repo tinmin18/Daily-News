@@ -576,7 +576,7 @@ def read_pages(meta, start_page=1):
 
 # ----------------------------------------------------------------------------- sleep
 
-EDITION_WAKES = ((6, 15), (12, 15), (17, 15))   # local times, as in newsroom/paper.toml
+EDITION_WAKES = ((5, 0), (12, 0), (17, 0))   # local times, as in newsroom/paper.toml
 
 
 def until_next_edition(meta):
