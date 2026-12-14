@@ -7,10 +7,16 @@ REPO="$HOME/daily-news"
 SITE="$HOME/morning-report-site"
 PORT=8080
 
-echo "1/5 Installing git and Pillow (may ask for your password)..."
+# Port check first, so nothing is changed if something else already uses it
+if ss -ltn 2>/dev/null | awk '{print $4}' | grep -q ":$PORT\$" && ! systemctl is-active -q morning-report-web; then
+  echo "Port $PORT is already used by something else on this Pi. Stopping; nothing was changed."
+  exit 1
+fi
+
+echo "1/5 Installing git and Pillow (only these; nothing else is upgraded)..."
 sudo apt-get update -qq
-sudo apt-get install -y -qq git python3-pil
-python3 -c 'import tomllib' 2>/dev/null || sudo apt-get install -y -qq python3-tomli
+sudo apt-get install -y -qq --no-install-recommends git python3-pil
+python3 -c 'import tomllib' 2>/dev/null || sudo apt-get install -y -qq --no-install-recommends python3-tomli
 
 echo "2/5 Getting the newsroom code..."
 if [ -d "$REPO/.git" ]; then git -C "$REPO" pull --ff-only -q; else git clone -q --depth 1 "$REPO_URL" "$REPO"; fi
