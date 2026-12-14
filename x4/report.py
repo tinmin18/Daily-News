@@ -380,14 +380,26 @@ def update(wifi_timeout=None):
     pool = socketpool.SocketPool(wifi.radio)
     session = adafruit_requests.Session(pool, ssl.create_default_context())
 
-    r = session.get(PAPER_URL + "/paper.json?t=%d" % int(time.monotonic()), timeout=HTTP_TIMEOUT)
-    try:
-        if r.status_code != 200:
-            raise OSError("paper.json HTTP %d" % r.status_code)
-        date_hdr = r.headers.get("date") or r.headers.get("Date")
-        meta = r.json()
-    finally:
-        r.close()
+    # the home Pi first (plain HTTP: quick and light on memory), then GitHub
+    sources = [u.rstrip("/") for u in (os.getenv("MR_LOCAL_PAPER"), PAPER_URL) if u]
+    for n, base in enumerate(sources):
+        try:
+            gc.collect()
+            r = session.get(base + "/paper.json?t=%d" % int(time.monotonic()),
+                            timeout=8 if n < len(sources) - 1 else HTTP_TIMEOUT)
+            try:
+                if r.status_code != 200:
+                    raise OSError("paper.json HTTP %d" % r.status_code)
+                date_hdr = r.headers.get("date") or r.headers.get("Date")
+                meta = r.json()
+            finally:
+                r.close()
+            log("source:", base)
+            break
+        except Exception as exc:
+            log("  %s unavailable: %r" % (base, exc))
+            if n == len(sources) - 1:
+                raise
     if date_hdr:
         try:
             rtc.RTC().datetime = parse_http_date(date_hdr)  # keep UTC on the clock
@@ -414,7 +426,7 @@ def update(wifi_timeout=None):
             gc.collect()
             try:
                 got = 0
-                r = session.get("%s/%s.bmp?v=%s" % (PAPER_URL, i, version), timeout=HTTP_TIMEOUT)
+                r = session.get("%s/%s.bmp?v=%s" % (base, i, version), timeout=HTTP_TIMEOUT)
                 try:
                     if r.status_code != 200:
                         raise OSError("page %s HTTP %d" % (i, r.status_code))
@@ -460,7 +472,7 @@ def update(wifi_timeout=None):
         json.dump(meta, f)
     log("new paper", meta["id"], meta["pages"], "pages")
     try:
-        get_more(session, meta, version)
+        get_more(session, meta, version, base)
     except Exception as exc:          # the paper itself is in; Read more is a bonus
         log("read more:", repr(exc))
     return True
@@ -469,7 +481,7 @@ def update(wifi_timeout=None):
 MORE_DIR = DIR + "/more"
 
 
-def get_more(session, meta, version):
+def get_more(session, meta, version, base=PAPER_URL):
     """Download the longer "Read more" pages, replacing the previous edition's."""
     files = meta.get("more_files") or []
     try:
@@ -493,7 +505,7 @@ def get_more(session, meta, version):
     for name in files:
         gc.collect()
         try:
-            r = session.get("%s/%s?v=%s" % (PAPER_URL, name, version), timeout=HTTP_TIMEOUT)
+            r = session.get("%s/%s?v=%s" % (base, name, version), timeout=HTTP_TIMEOUT)
             try:
                 if r.status_code != 200:
                     raise OSError("HTTP %d" % r.status_code)

@@ -17,7 +17,10 @@ import math
 import os
 import re
 import sys
-import tomllib
+try:
+    import tomllib
+except ImportError:          # Python < 3.11 (older Raspberry Pi OS)
+    import tomli as tomllib
 import urllib.parse
 import urllib.error
 import urllib.request

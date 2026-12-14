@@ -18,7 +18,10 @@ import json
 import os
 import re
 import sys
-import tomllib
+try:
+    import tomllib
+except ImportError:          # Python < 3.11 (older Raspberry Pi OS)
+    import tomli as tomllib
 import urllib.request
 import uuid
 import xml.etree.ElementTree as ET
