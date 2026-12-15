@@ -28,73 +28,46 @@ if not wifi.radio.connected:
     wifi.radio.connect(os.getenv("MR_WIFI_SSID") or os.getenv("CIRCUITPY_WIFI_SSID"),
                        os.getenv("MR_WIFI_PASSWORD") or os.getenv("CIRCUITPY_WIFI_PASSWORD"))
 pool = socketpool.SocketPool(wifi.radio)
-ctx = ssl.create_default_context()
+# One secure connection, kept open and reused for every file: the X4 doesn't have
+# the memory to open a fresh one per file.
+import adafruit_requests
+session = adafruit_requests.Session(pool, ssl.create_default_context())
+URL = "https://" + HOST
 
 
 def get(path, dest=None, tries=3):
-    """GET with a timeout, retried a few times on a flaky connection."""
+    """GET, retried a few times on a flaky connection."""
+    import time
     for attempt in range(1, tries + 1):
         try:
             return _get(path, dest)
-        except OSError as exc:
-            print("    retry %d for %s (%s)" % (attempt, path, exc))
+        except Exception as exc:
+            print("    retry %d for %s (%r)" % (attempt, path, exc))
             if attempt == tries:
                 raise
+            time.sleep(3 * attempt)
 
 
 def _get(path, dest=None):
-    """HTTP/1.0 GET over TLS. Returns bytes, or streams the body into `dest`."""
+    """Returns bytes, or streams the body into `dest`."""
     gc.collect()
-    s = ctx.wrap_socket(pool.socket(pool.AF_INET, pool.SOCK_STREAM), server_hostname=HOST)
-    s.settimeout(20)
+    r = session.get(URL + path, timeout=20)
     try:
-        s.connect((HOST, 443))
-    except Exception:
-        s.close()
-        raise
-    s.send(("GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: x4-installer\r\n\r\n" % (path, HOST)).encode())
-    buf = bytearray(1024)
-    head = b""
-    body = b""
-    out = None
-    status = None
-    try:
-        while True:
-            try:
-                n = s.recv_into(buf)
-            except OSError:
-                n = 0
-            if not n:
-                break
-            chunk = bytes(buf[:n])
-            if status is None:
-                head += chunk
-                if b"\r\n\r\n" not in head:
-                    continue
-                hdr, chunk = head.split(b"\r\n\r\n", 1)
-                status = int(hdr.split(b" ", 2)[1])
-                if status != 200:
-                    raise OSError("HTTP %d for %s" % (status, path))
-                if dest:
-                    out = open(dest + ".part", "wb")
-            if out:
+        if r.status_code != 200:
+            raise OSError("HTTP %d for %s" % (r.status_code, path))
+        if not dest:
+            return r.content
+        with open(dest + ".part", "wb") as out:
+            for chunk in r.iter_content(chunk_size=1024):
                 out.write(chunk)
-            else:
-                body += chunk
     finally:
-        s.close()
-        if out:
-            out.close()
-    if status != 200:
-        raise OSError("no response for " + path)
-    if dest:
-        try:
-            os.remove(dest)
-        except OSError:
-            pass
-        os.rename(dest + ".part", dest)
-        return None
-    return body
+        r.close()
+    try:
+        os.remove(dest)
+    except OSError:
+        pass
+    os.rename(dest + ".part", dest)
+    return None
 
 
 def makedirs(path):
