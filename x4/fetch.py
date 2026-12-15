@@ -182,6 +182,11 @@ def update(wifi_timeout=None):
     old = load_meta()
     if old and old.get("generated") == meta.get("generated") and have_pages(old):
         log("already have", meta["id"])
+        if more_missing(meta):
+            try:
+                get_more(session, meta, meta.get("generated", meta["id"]), base)
+            except Exception as exc:
+                log("read more:", repr(exc))
         return False
 
     try:
@@ -254,28 +259,52 @@ def update(wifi_timeout=None):
 MORE_DIR = DIR + "/more"
 
 
+MORE_LEFT = 0    # Read more pages still to fetch after this pass
+
+
+def more_missing(meta):
+    """Read more pages of this edition not on the X4 yet."""
+    have = set()
+    try:
+        for name in os.listdir(MORE_DIR):
+            try:
+                if os.stat(MORE_DIR + "/" + name)[6] >= 40000:
+                    have.add(name)
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return [n for n in (meta.get("more_files") or []) if n not in have]
+
+
 def get_more(session, meta, version, base=PAPER_URL):
-    """Download the longer "Read more" pages, replacing the previous edition's."""
+    """Download the longer "Read more" pages. Old editions' pages are removed; pages
+    already here are kept, so an interrupted download carries on where it stopped."""
+    global MORE_LEFT
     files = meta.get("more_files") or []
     try:
         os.mkdir(MORE_DIR)
     except OSError:
         pass
-    for old in os.listdir(MORE_DIR):      # old edition's articles go first
-        try:
-            os.remove(MORE_DIR + "/" + old)
-        except OSError:
-            pass
-    if not files:
+    for old in os.listdir(MORE_DIR):
+        if old not in files:
+            try:
+                os.remove(MORE_DIR + "/" + old)
+            except OSError:
+                pass
+    todo = more_missing(meta)
+    MORE_LEFT = len(todo)
+    if not todo:
         return
     st = os.statvfs("/")
     free = st[0] * st[4]
-    need = len(files) * 49000 + 300000
+    need = len(todo) * 49000 + 300000
     if free < need:
         log("read more: not enough room (%d KB free, %d KB needed)" % (free // 1024, need // 1024))
+        MORE_LEFT = 0
         return
-    fails = got = 0
-    for name in files:
+    got = 0
+    for name in todo:
         gc.collect()
         try:
             r = session.get("%s/%s?v=%s" % (base, name, version), timeout=HTTP_TIMEOUT)
@@ -289,15 +318,16 @@ def get_more(session, meta, version, base=PAPER_URL):
                 r.close()
             got += 1
         except Exception as exc:
-            fails += 1
+            # after a hiccup the X4 can't open another secure connection this time
+            # round: stop here, and carry on after a fresh restart
             log("  %s failed: %r" % (name, exc))
             try:
                 os.remove(MORE_DIR + "/" + name)
             except OSError:
                 pass
-            if fails >= 3:                # Wi-Fi is struggling: stop, save the battery
-                break
-    log("read more: %d/%d pages" % (got, len(files)))
+            break
+    MORE_LEFT = len(todo) - got
+    log("read more: %d more pages, %d still to get" % (got, MORE_LEFT))
 
 
 # ----------------------------------------------------------------------------- Wi-Fi setup
@@ -311,6 +341,7 @@ def run(job):
     attempt = int(parts[1]) if len(parts) > 1 else 1
     epoch = int(parts[2]) if len(parts) > 2 else 0
     wifi_timeout = int(parts[3]) if len(parts) > 3 else 0
+    passes = int(parts[4]) if len(parts) > 4 else 0     # Read more catch-up passes so far
     if epoch and not clock_ok():
         try:
             rtc.RTC().datetime = time.localtime(epoch + 3)
@@ -326,6 +357,26 @@ def run(job):
     except Exception as exc:
         result = "fail " + repr(exc)[:60]
     log("result:", result)
+    if MORE_LEFT and passes < 4 and not result.startswith("fail"):
+        # some Read more pages are missing: carry on after a fresh restart,
+        # reporting "new" if this pass brought a new paper
+        try:
+            if result == "new":
+                with open(FETCH_RESULT, "w") as f:
+                    f.write("new")
+            with open(FETCH_FLAG, "w") as f:
+                f.write("%s %d %d %d %d" % (kind, attempt, time.time() if clock_ok() else 0,
+                                            wifi_timeout, passes + 1))
+            microcontroller.on_next_reset(microcontroller.RunMode.NORMAL)
+            microcontroller.reset()
+        except OSError:
+            pass
+    try:
+        if result == "current":         # an earlier pass may have brought the new paper
+            with open(FETCH_RESULT) as f:
+                result = f.read().strip() or result
+    except OSError:
+        pass
     try:
         with open(FETCH_RESULT, "w") as f:
             f.write(result)

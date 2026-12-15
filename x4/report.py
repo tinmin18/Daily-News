@@ -20,7 +20,7 @@ import board
 import displayio
 import rtc
 import terminalio
-from adafruit_display_text import label
+from adafruit_display_text import bitmap_label as label   # one bitmap per label: far less memory
 from adafruit_xteink_x4 import BatteryMonitor, InputManager
 
 PAPER_URL = os.getenv("PAPER_URL", "https://tinmin18.github.io/Daily-News/paper").rstrip("/")
@@ -187,6 +187,7 @@ def signal_label(rssi):
 
 
 def show_status(meta):
+    gc.collect()
     import wifi
     lines = []
     try:
@@ -223,6 +224,7 @@ def show_status(meta):
 
 
 def show_message(title, body, left=False):
+    gc.collect()
     import vectorio
     group = displayio.Group()
     pal = displayio.Palette(1)
