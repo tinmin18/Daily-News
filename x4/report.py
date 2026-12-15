@@ -344,9 +344,12 @@ def connect_wifi(timeout=None, tries=2):
     except Exception as exc:
         log("scan failed:", exc)
         seen = {}
-    order = sorted((s for s in nets if s in seen), key=lambda s: -seen[s])
-    if not order:   # nothing known visible (or scan failed): still try them all
-        order = list(nets)
+    # strongest first; skip ones too weak to use (they only waste time and battery)
+    order = sorted((s for s in nets if s in seen and seen[s] >= -88), key=lambda s: -seen[s])
+    if not order:
+        if seen:    # the scan worked and nothing usable is in range: don't keep trying
+            raise ConnectionError("no known Wi-Fi in range")
+        order = list(nets)  # scan failed: still try them all
     last = None
     for ssid in order:
         for attempt in range(1, tries + 1):
@@ -380,8 +383,18 @@ def update(wifi_timeout=None):
     pool = socketpool.SocketPool(wifi.radio)
     session = adafruit_requests.Session(pool, ssl.create_default_context())
 
-    # the home Pi first (plain HTTP: quick and light on memory), then GitHub
-    sources = [u.rstrip("/") for u in (os.getenv("MR_LOCAL_PAPER"), PAPER_URL) if u]
+    # at home, the Pi first (plain HTTP: quick and light on memory), then GitHub.
+    # Away from home, straight to GitHub: a failed try at the Pi would leave too
+    # little memory for GitHub's secure connection.
+    sources = [PAPER_URL]
+    local = os.getenv("MR_LOCAL_PAPER")
+    home = os.getenv("MR_LOCAL_SSID") or os.getenv("MR_WIFI_SSID")
+    try:
+        here = wifi.radio.ap_info.ssid
+    except Exception:
+        here = None
+    if local and home and here == home:
+        sources.insert(0, local.rstrip("/"))
     for n, base in enumerate(sources):
         try:
             gc.collect()
@@ -400,6 +413,15 @@ def update(wifi_timeout=None):
             log("  %s unavailable: %r" % (base, exc))
             if n == len(sources) - 1:
                 raise
+            # free what the failed try left behind before the next source
+            try:
+                import adafruit_connection_manager
+                adafruit_connection_manager.connection_manager_close_all(pool)
+            except Exception:
+                pass
+            session = None
+            gc.collect()
+            session = adafruit_requests.Session(pool, ssl.create_default_context())
     if date_hdr:
         try:
             rtc.RTC().datetime = parse_http_date(date_hdr)  # keep UTC on the clock
