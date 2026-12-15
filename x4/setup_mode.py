@@ -14,7 +14,7 @@ SETUP_MINUTES = 10
 def _bind(g):
     """Borrow helpers from code.py (display, labels, update, notes...)."""
     for name in ("display", "refresh", "label", "show_message", "scan_networks", "remember_network",
-                 "note", "update", "InputManager", "release", "log"):
+                 "note", "InputManager", "release", "log"):
         globals()[name] = g[name]
 
 

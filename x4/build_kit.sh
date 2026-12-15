@@ -42,7 +42,7 @@ for v in 10.3.2 10.3.1 10.3.0 10.2.0 10.1.0 10.0.0; do
     chmod +x "$MPY"; echo "mpy-cross $v"; break
   fi
 done
-for m in report setup_mode; do
+for m in report setup_mode fetch; do
   if [ -x "$MPY" ] && "$MPY" -o "$OUT/files/lib/$m.mpy" "x4/$m.py"; then
     echo "compiled $m.mpy"
   else

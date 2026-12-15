@@ -63,17 +63,6 @@ def have_pages(meta):
         return False
 
 
-MONTHS = {"Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "May": 5, "Jun": 6,
-          "Jul": 7, "Aug": 8, "Sep": 9, "Oct": 10, "Nov": 11, "Dec": 12}
-
-
-def parse_http_date(s):
-    # "Fri, 28 Nov 2026 13:52:11 GMT"
-    p = s.split()
-    hh, mm, ss = (int(x) for x in p[4].split(":"))
-    return time.struct_time((int(p[3]), MONTHS[p[2]], int(p[1]), hh, mm, ss, 0, -1, -1))
-
-
 def parse_iso_utc(s):
     # "2026-11-28T14:20:00Z"
     d, t = s.rstrip("Z").split("T")
@@ -333,224 +322,11 @@ def scan_networks():
     return best
 
 
-def connect_wifi(timeout=None, tries=2):
-    """Join the strongest known network in range, retrying weak ones."""
-    import wifi
-    if wifi.radio.connected:
-        return
-    nets = known_networks()
-    try:
-        seen = scan_networks()
-    except Exception as exc:
-        log("scan failed:", exc)
-        seen = {}
-    # strongest first; skip ones too weak to use (they only waste time and battery)
-    order = sorted((s for s in nets if s in seen and seen[s] >= -88), key=lambda s: -seen[s])
-    if not order:
-        if seen:    # the scan worked and nothing usable is in range: don't keep trying
-            raise ConnectionError("no known Wi-Fi in range")
-        order = list(nets)  # scan failed: still try them all
-    last = None
-    for ssid in order:
-        for attempt in range(1, tries + 1):
-            log("connecting to %s (try %d)" % (ssid, attempt))
-            try:
-                wifi.radio.connect(ssid, nets[ssid], timeout=timeout or 20)
-                try:
-                    log("signal %d dBm" % wifi.radio.ap_info.rssi)
-                except Exception:
-                    pass
-                return
-            except (ConnectionError, OSError) as exc:
-                last = exc
-                log("  wifi:", exc)
-                time.sleep(1)
-    raise ConnectionError("no known Wi-Fi joined (%s)" % last)
-
-
 # ----------------------------------------------------------------------------- download
 
-def update(wifi_timeout=None):
-    """Fetch paper.json and, if it's a new edition, all its pages. Returns True if new."""
-    gc.collect()
-    import adafruit_requests
-    import socketpool
-    import ssl
-    import wifi
-
-    connect_wifi(timeout=wifi_timeout, tries=2 if wifi_timeout else 3)
-    gc.collect()
-    pool = socketpool.SocketPool(wifi.radio)
-    session = adafruit_requests.Session(pool, ssl.create_default_context())
-
-    # at home, the Pi first (plain HTTP: quick and light on memory), then GitHub.
-    # Away from home, straight to GitHub: a failed try at the Pi would leave too
-    # little memory for GitHub's secure connection.
-    sources = [PAPER_URL]
-    local = os.getenv("MR_LOCAL_PAPER")
-    home = os.getenv("MR_LOCAL_SSID") or os.getenv("MR_WIFI_SSID")
-    try:
-        here = wifi.radio.ap_info.ssid
-    except Exception:
-        here = None
-    if local and home and here == home:
-        sources.insert(0, local.rstrip("/"))
-    for n, base in enumerate(sources):
-        try:
-            gc.collect()
-            r = session.get(base + "/paper.json?t=%d" % int(time.monotonic()),
-                            timeout=8 if n < len(sources) - 1 else HTTP_TIMEOUT)
-            try:
-                if r.status_code != 200:
-                    raise OSError("paper.json HTTP %d" % r.status_code)
-                date_hdr = r.headers.get("date") or r.headers.get("Date")
-                meta = r.json()
-            finally:
-                r.close()
-            log("source:", base)
-            break
-        except Exception as exc:
-            log("  %s unavailable: %r" % (base, exc))
-            if n == len(sources) - 1:
-                raise
-            # free what the failed try left behind before the next source
-            try:
-                import adafruit_connection_manager
-                adafruit_connection_manager.connection_manager_close_all(pool)
-            except Exception:
-                pass
-            session = None
-            gc.collect()
-            session = adafruit_requests.Session(pool, ssl.create_default_context())
-    if date_hdr:
-        try:
-            rtc.RTC().datetime = parse_http_date(date_hdr)  # keep UTC on the clock
-        except Exception as exc:
-            log("clock:", exc)
-
-    old = load_meta()
-    if old and old.get("generated") == meta.get("generated") and have_pages(old):
-        log("already have", meta["id"])
-        return False
-
-    try:
-        os.mkdir(DIR)
-    except OSError:
-        pass
-    names = [str(i) for i in range(1, meta["pages"] + 1)]
-    if meta.get("sleep"):
-        names.append("sleep")
-    # download everything to .tmp first; only swap in the new paper once every page arrived
-    version = meta.get("generated", meta["id"])
-    for i in names:
-        tmp = "%s/%s.tmp" % (DIR, i)
-        for attempt in range(1, PAGE_TRIES + 1):
-            gc.collect()
-            try:
-                got = 0
-                r = session.get("%s/%s.bmp?v=%s" % (base, i, version), timeout=HTTP_TIMEOUT)
-                try:
-                    if r.status_code != 200:
-                        raise OSError("page %s HTTP %d" % (i, r.status_code))
-                    with open(tmp, "wb") as f:
-                        for chunk in r.iter_content(chunk_size=2048):
-                            f.write(chunk)
-                            got += len(chunk)
-                finally:
-                    try:
-                        r.close()
-                    except Exception:
-                        pass
-                if got < 40000:   # a full page is ~48 KB
-                    raise OSError("page %s cut short (%d bytes)" % (i, got))
-                log("page", i, "downloaded")
-                break
-            except Exception as exc:
-                log("  page %s try %d failed: %r" % (i, attempt, exc))
-                if attempt == PAGE_TRIES:
-                    for j in names:   # leave the old paper untouched
-                        try:
-                            os.remove("%s/%s.tmp" % (DIR, j))
-                        except OSError:
-                            pass
-                    raise
-                time.sleep(2)
-    for i in names:
-        final = "%s/%s.bmp" % (DIR, i)
-        try:
-            os.remove(final)
-        except OSError:
-            pass
-        os.rename("%s/%s.tmp" % (DIR, i), final)
-    # drop leftover pages from a longer edition
-    n = meta["pages"] + 1
-    while True:
-        try:
-            os.remove("%s/%d.bmp" % (DIR, n))
-            n += 1
-        except OSError:
-            break
-    with open(DIR + "/paper.json", "w") as f:
-        json.dump(meta, f)
-    log("new paper", meta["id"], meta["pages"], "pages")
-    try:
-        get_more(session, meta, version, base)
-    except Exception as exc:          # the paper itself is in; Read more is a bonus
-        log("read more:", repr(exc))
-    return True
-
-
 MORE_DIR = DIR + "/more"
-
-
-def get_more(session, meta, version, base=PAPER_URL):
-    """Download the longer "Read more" pages, replacing the previous edition's."""
-    files = meta.get("more_files") or []
-    try:
-        os.mkdir(MORE_DIR)
-    except OSError:
-        pass
-    for old in os.listdir(MORE_DIR):      # old edition's articles go first
-        try:
-            os.remove(MORE_DIR + "/" + old)
-        except OSError:
-            pass
-    if not files:
-        return
-    st = os.statvfs("/")
-    free = st[0] * st[4]
-    need = len(files) * 49000 + 300000
-    if free < need:
-        log("read more: not enough room (%d KB free, %d KB needed)" % (free // 1024, need // 1024))
-        return
-    fails = got = 0
-    for name in files:
-        gc.collect()
-        try:
-            r = session.get("%s/%s?v=%s" % (base, name, version), timeout=HTTP_TIMEOUT)
-            try:
-                if r.status_code != 200:
-                    raise OSError("HTTP %d" % r.status_code)
-                with open(MORE_DIR + "/" + name, "wb") as f:
-                    for chunk in r.iter_content(chunk_size=2048):
-                        f.write(chunk)
-            finally:
-                r.close()
-            got += 1
-        except Exception as exc:
-            fails += 1
-            log("  %s failed: %r" % (name, exc))
-            try:
-                os.remove(MORE_DIR + "/" + name)
-            except OSError:
-                pass
-            if fails >= 3:                # Wi-Fi is struggling: stop, save the battery
-                break
-    log("read more: %d/%d pages" % (got, len(files)))
-
-
-# ----------------------------------------------------------------------------- Wi-Fi setup
-
+FETCH_FLAG = DIR + "/fetch.flag"
+FETCH_RESULT = DIR + "/fetch.result"
 SETUP_FLAG = DIR + "/setup.flag"
 
 
@@ -885,7 +661,7 @@ def wake_kind():
             rtc.RTC().datetime = time.localtime(epoch + (0 if kind == "deep" else 4))
         if kind == "deep":          # woke from deep sleep through safe mode: reason unknown
             return "first", 1
-        if kind in ("button", "timer", "update"):
+        if kind.rstrip("+") in ("button", "timer", "update", "first"):
             return kind, attempt
     except (OSError, ValueError, IndexError):
         pass
@@ -893,6 +669,34 @@ def wake_kind():
 
 
 # ----------------------------------------------------------------------------- main
+
+def need_fetch(kind, attempt=1, wifi_timeout=0):
+    """Download on a fresh start (fetch.py) with all memory free, then come back here."""
+    import microcontroller
+    try:
+        os.mkdir(DIR)
+    except OSError:
+        pass
+    try:
+        with open(FETCH_FLAG, "w") as f:
+            f.write("%s %d %d %d" % (kind, attempt, time.time() if clock_ok() else 0, wifi_timeout or 0))
+    except OSError as exc:
+        log("flag:", exc)
+        return
+    microcontroller.on_next_reset(microcontroller.RunMode.NORMAL)
+    microcontroller.reset()
+
+
+def fetch_result():
+    """'new', 'current' or 'fail ...' from the fetch step."""
+    try:
+        with open(FETCH_RESULT) as f:
+            r = f.read().strip()
+        os.remove(FETCH_RESULT)
+        return r or "fail ?"
+    except OSError:
+        return "fail no result"
+
 
 def safe_mode_check(meta):
     """If safemode.py had to restart us, note why on the Status page and clear its counter."""
@@ -917,31 +721,37 @@ def safe_mode_check(meta):
 def main():
     migrate_settings()
     kind, attempt = wake_kind()
+    fetched = kind.endswith("+")        # back from the fetch step
+    kind = kind.rstrip("+")
     meta = load_meta()
-    safe_mode_check(meta)
+    if not fetched:
+        safe_mode_check(meta)
     by_button = kind == "button"
     first_boot = kind == "first"
-    log("wake:", {"first": "first boot"}.get(kind, kind), "" if attempt == 1 else "(try %d)" % attempt)
+    log("wake:", {"first": "first boot"}.get(kind, kind), "(fetched)" if fetched else "",
+        "" if attempt == 1 else "(try %d)" % attempt)
 
-    if kind == "update":        # asked for from the Status page; runs on a fresh start
-        show_message("Updating...", "Looking for the latest paper")
-        try:
-            if update(wifi_timeout=15):
-                meta = load_meta()
-                note("manual update: new paper", meta)
-            else:
-                note("manual update: current", meta)
-                show_message("Up to date", "You have the latest paper")
-                time.sleep(2)
-        except Exception as exc:
-            log("update failed:", repr(exc))
+    if kind == "update":        # asked for from the Status page
+        if not fetched:
+            show_message("Updating...", "Looking for the latest paper")
+            need_fetch("update", 1, 15)
+        res = fetch_result()
+        meta = load_meta()
+        if res == "new":
+            note("manual update: new paper", meta)
+        elif res == "current":
+            note("manual update: current", meta)
+            show_message("Up to date", "You have the latest paper")
+            time.sleep(2)
+        else:
+            log("update failed:", res)
             note("manual update failed", meta)
             show_message("Couldn't update", "No Wi-Fi or newsroom unreachable")
             time.sleep(3)
         show_page(1)
         read_pages(meta)
         sleep_until_next(meta)
-    if first_boot:
+    if first_boot and not fetched:
         alarm.sleep_memory[1] = 0
 
     # asked for Wi-Fi setup: run it first, on a clean start
@@ -960,44 +770,47 @@ def main():
         sleep_until_next(meta)
 
     if by_button or first_boot:
-        # show what we have right away, then look for a fresher paper
-        if have_pages(meta):
-            show_page(1)
-        else:
-            show_message("The Morning Report", "Fetching today's paper...")
-        try:
-            if update(wifi_timeout=WIFI_TIMEOUT if by_button else None):
-                meta = load_meta()
-                note("wake: got new paper", meta)
+        if not fetched:
+            # show what we have right away, then look for a fresher paper
+            if have_pages(meta):
                 show_page(1)
             else:
-                note("wake: paper current", meta)
-        except Exception as exc:
-            log("no update:", repr(exc))
+                show_message("The Morning Report", "Fetching today's paper...")
+            need_fetch(kind, attempt, WIFI_TIMEOUT if by_button else 0)
+        res = fetch_result()
+        meta = load_meta()
+        if res == "new":
+            note("wake: got new paper", meta)
+            show_page(1)
+        elif res == "current":
+            note("wake: paper current", meta)
+        else:
+            log("no update:", res)
             note("wake: offline", meta)
             if not have_pages(meta):
-                show_message("No paper yet", "Couldn't reach the newsroom.\nCheck Wi-Fi in settings.toml.\nTrying again in an hour.")
+                show_message("No paper yet", "Couldn't reach the newsroom.\nCheck Wi-Fi.\nTrying again later.")
                 sleep_until_next(meta, retry=True)
-        meta = load_meta()
         read_pages(meta)        # ends by showing the cover
         sleep_until_next(meta)
 
-    # timer wake: fetch the morning paper, then sleep on its cover
+    # timer wake: fetch the new edition, then sleep on its cover
+    if not fetched:
+        need_fetch("timer", attempt)
+    res = fetch_result()
+    meta = load_meta()
     retry = False
-    try:
-        if update():
-            meta = load_meta()
-            note("auto-update OK", meta)
-            show_cover()
-        else:
-            note("auto: no new paper yet", meta)
-            retry = alarm.sleep_memory[1] < MAX_RETRIES
-    except Exception as exc:
-        log("update try %d failed: %r" % (attempt, exc))
+    if res == "new":
+        note("auto-update OK", meta)
+        show_cover()
+    elif res == "current":
+        note("auto: no new paper yet", meta)
+        retry = alarm.sleep_memory[1] < MAX_RETRIES
+    else:
+        log("update try %d failed: %s" % (attempt, res))
         if attempt < MORNING_TRIES:     # try again shortly, with fresh memory
             time.sleep(30)
             restart_as("timer", attempt + 1)
-        note("auto-update failed: %s" % repr(exc)[:20], meta)
+        note("auto-update failed: %s" % res[5:25], meta)
         retry = alarm.sleep_memory[1] < MAX_RETRIES
     sleep_until_next(meta, retry)
 
