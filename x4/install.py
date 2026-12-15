@@ -121,10 +121,11 @@ for i, name in enumerate(files, 1):
     makedirs("/" + name)
     get(BASE + "files/" + name, "/" + name)
     print("  [%d/%d] %s" % (i, len(files), name))
-try:
-    os.remove("/code_off.py")    # left by the clean-slate install steps
-except OSError:
-    pass
+for leftover in ("/code_off.py", "/install.py"):   # from the clean-slate install steps
+    try:
+        os.remove(leftover)
+    except OSError:
+        pass
 for name in files:
     for stale in (("lib/report.py", "lib/report.mpy"), ("lib/setup_mode.py", "lib/setup_mode.mpy"),
                   ("lib/fetch.py", "lib/fetch.mpy")):
