@@ -30,6 +30,7 @@
   "lib/adafruit_requests.mpy",
   "lib/adafruit_ticks.mpy",
   "lib/adafruit_xteink_x4.mpy",
+  "lib/fetch.mpy",
   "lib/report.mpy",
   "lib/setup_mode.mpy",
   "boot.py",
@@ -67,10 +68,11 @@
   "lib/adafruit_requests.mpy": 7094,
   "lib/adafruit_ticks.mpy": 694,
   "lib/adafruit_xteink_x4.mpy": 2749,
-  "lib/report.mpy": 14987,
-  "lib/setup_mode.mpy": 4471,
+  "lib/fetch.mpy": 5009,
+  "lib/report.mpy": 12169,
+  "lib/setup_mode.mpy": 4462,
   "boot.py": 417,
   "safemode.py": 983,
-  "code.py": 108
+  "code.py": 420
  }
 }

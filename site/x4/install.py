@@ -113,7 +113,7 @@ sizes = manifest.get("sizes", {})
 print("Installing %d files..." % len(files))
 for i, name in enumerate(files, 1):
     try:
-        if name in sizes and os.stat("/" + name)[6] == sizes[name] and not name.endswith(("code.py", "boot.py", "safemode.py", "report.mpy", "report.py", "setup_mode.mpy", "setup_mode.py")):
+        if name in sizes and os.stat("/" + name)[6] == sizes[name] and not name.endswith(("code.py", "boot.py", "safemode.py", "report.mpy", "report.py", "setup_mode.mpy", "setup_mode.py", "fetch.mpy", "fetch.py")):
             print("  [%d/%d] %s (already up to date)" % (i, len(files), name))
             continue
     except OSError:
@@ -121,8 +121,13 @@ for i, name in enumerate(files, 1):
     makedirs("/" + name)
     get(BASE + "files/" + name, "/" + name)
     print("  [%d/%d] %s" % (i, len(files), name))
+try:
+    os.remove("/code_off.py")    # left by the clean-slate install steps
+except OSError:
+    pass
 for name in files:
-    for stale in (("lib/report.py", "lib/report.mpy"), ("lib/setup_mode.py", "lib/setup_mode.mpy")):
+    for stale in (("lib/report.py", "lib/report.mpy"), ("lib/setup_mode.py", "lib/setup_mode.mpy"),
+                  ("lib/fetch.py", "lib/fetch.mpy")):
         if name == stale[1]:
             try:
                 os.remove("/" + stale[0])
