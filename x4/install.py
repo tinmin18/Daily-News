@@ -11,6 +11,16 @@ import socketpool
 import ssl
 import wifi
 
+# The one-line command fetched this file with adafruit_requests, whose connection
+# manager keeps that secure connection open. Close it, or there's no memory left
+# for the installer's own connections.
+try:
+    import adafruit_connection_manager
+    adafruit_connection_manager.connection_manager_close_all(release_references=True)
+except Exception:
+    pass
+gc.collect()
+
 HOST = "tinmin18.github.io"
 BASE = "/Daily-News/x4/"
 
