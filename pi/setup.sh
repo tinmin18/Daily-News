@@ -24,8 +24,9 @@ chmod +x "$REPO/pi/build.sh"
 mkdir -p "$SITE"
 
 echo "3/5 Scheduling builds at 3:07 am, 10:07 am and 3:07 pm (Pi's local time)..."
-( crontab -l 2>/dev/null | grep -v '# morning-report' ; \
-  echo "7 3,10,15 * * * $REPO/pi/build.sh >> $HOME/morning-report.log 2>&1 # morning-report" ) | crontab -
+# its own file in /etc/cron.d, so other tools that rewrite the crontab can't remove it
+echo "7 3,10,15 * * * $USER $REPO/pi/build.sh >> $HOME/morning-report.log 2>&1" | sudo tee /etc/cron.d/morning-report >/dev/null
+( crontab -l 2>/dev/null | grep -v '# morning-report' ) | crontab - 2>/dev/null || true
 TZNOW=$(cat /etc/timezone 2>/dev/null || timedatectl show -p Timezone --value 2>/dev/null || echo unknown)
 if [ "$TZNOW" != "America/Los_Angeles" ]; then
   echo "   NOTE: the Pi's time zone is '$TZNOW'. Builds assume Pacific time."

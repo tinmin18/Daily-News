@@ -51,6 +51,21 @@ MONTHS = {"Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "May": 5, "Jun": 6,
           "Jul": 7, "Aug": 8, "Sep": 9, "Oct": 10, "Nov": 11, "Dec": 12}
 
 
+def _secs(t):
+    return time.mktime(time.struct_time(tuple(t[:6]) + (0, -1, -1)))
+
+
+def is_stale(meta, date_hdr):
+    """True if this paper's next edition should already exist by 2+ hours."""
+    try:
+        w = meta["next_wake_utc"]          # "2026-12-14T20:00:00Z"
+        due = (int(w[0:4]), int(w[5:7]), int(w[8:10]), int(w[11:13]), int(w[14:16]), int(w[17:19]))
+        now = parse_http_date(date_hdr)
+        return _secs(now) - _secs(due) > 2 * 3600
+    except Exception:
+        return False
+
+
 def parse_http_date(s):
     # "Fri, 28 Nov 2026 13:52:11 GMT"
     p = s.split()
@@ -158,6 +173,8 @@ def update(wifi_timeout=None):
                 meta = r.json()
             finally:
                 r.close()
+            if n < len(sources) - 1 and is_stale(meta, date_hdr):
+                raise OSError("its paper is out of date")   # e.g. the Pi stopped building
             log("source:", base)
             break
         except Exception as exc:
