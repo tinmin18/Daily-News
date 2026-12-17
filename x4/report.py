@@ -279,8 +279,11 @@ def migrate_settings():
     try:
         with open("/settings.toml") as f:
             text = f.read()
-    except OSError:
-        text = ""
+    except Exception as exc:        # never rewrite a file we couldn't read
+        log("settings.toml unreadable, left alone:", repr(exc))
+        return
+    if "CIRCUITPY_SAFE_MODE_DELAY" in text and "CIRCUITPY_WIFI_" not in text:
+        return                      # already done: don't touch the file at all
     new = text.replace("CIRCUITPY_WIFI_SSID", "MR_WIFI_SSID").replace(
         "CIRCUITPY_WIFI_PASSWORD", "MR_WIFI_PASSWORD")
     if "CIRCUITPY_SAFE_MODE_DELAY" not in new:
