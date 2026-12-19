@@ -1,6 +1,6 @@
 {
-  "id": "2026-12-19-morning",
-  "edition": "Morning",
+  "id": "2026-12-19-afternoon",
+  "edition": "Afternoon",
   "pages": 10,
   "sleep": "sleep.bmp",
   "sections": [
@@ -15,7 +15,7 @@
       [
         362,
         1,
-        2
+        3
       ]
     ],
     "2": [
@@ -25,9 +25,9 @@
         3
       ],
       [
-        385,
+        361,
         3,
-        2
+        3
       ]
     ],
     "3": [
@@ -37,9 +37,9 @@
         3
       ],
       [
-        409,
+        385,
         5,
-        2
+        3
       ]
     ],
     "4": [
@@ -61,7 +61,7 @@
         3
       ],
       [
-        385,
+        409,
         9,
         2
       ]
@@ -70,47 +70,50 @@
       [
         58,
         10,
-        2
+        3
       ]
     ],
     "7": [
       [
         58,
         11,
-        2
+        3
       ],
       [
-        337,
+        361,
         12,
-        2
+        3
       ]
     ],
     "8": [
       [
         58,
         13,
-        3
+        2
       ],
       [
         337,
         14,
-        3
+        2
       ]
     ]
   },
   "more_files": [
     "m1_1.bmp",
     "m1_2.bmp",
+    "m1_3.bmp",
     "m2_1.bmp",
     "m2_2.bmp",
     "m2_3.bmp",
     "m3_1.bmp",
     "m3_2.bmp",
+    "m3_3.bmp",
     "m4_1.bmp",
     "m4_2.bmp",
     "m4_3.bmp",
     "m5_1.bmp",
     "m5_2.bmp",
+    "m5_3.bmp",
     "m6_1.bmp",
     "m6_2.bmp",
     "m6_3.bmp",
@@ -124,20 +127,21 @@
     "m9_2.bmp",
     "m10_1.bmp",
     "m10_2.bmp",
+    "m10_3.bmp",
     "m11_1.bmp",
     "m11_2.bmp",
+    "m11_3.bmp",
     "m12_1.bmp",
     "m12_2.bmp",
+    "m12_3.bmp",
     "m13_1.bmp",
     "m13_2.bmp",
-    "m13_3.bmp",
     "m14_1.bmp",
-    "m14_2.bmp",
-    "m14_3.bmp"
+    "m14_2.bmp"
   ],
-  "generated": "2026-12-19T03:30:42-08:00",
-  "next_wake_utc": "2026-12-19T13:00:00Z",
-  "generated_local": "Sat Dec 19, 3:30 am",
+  "generated": "2026-12-19T10:42:03-08:00",
+  "next_wake_utc": "2026-12-19T20:00:00Z",
+  "generated_local": "Sat Dec 19, 10:42 am",
   "utc_offset_hours": -8,
-  "next_wake_local": "Sat 5:00 am"
+  "next_wake_local": "Sat 12:00 pm"
 }
