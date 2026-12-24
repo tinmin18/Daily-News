@@ -1,6 +1,6 @@
 {
-  "id": "2026-12-24-morning",
-  "edition": "Morning",
+  "id": "2026-12-24-afternoon",
+  "edition": "Afternoon",
   "pages": 10,
   "sleep": "sleep.bmp",
   "sections": [
@@ -13,105 +13,87 @@
   "more": {
     "1": [
       [
-        362,
+        381,
         1,
-        3
+        2
       ]
     ],
     "2": [
       [
         58,
         2,
-        3
+        2
       ],
       [
-        385,
+        334,
         3,
-        2
+        3
       ]
     ],
     "3": [
       [
         58,
         4,
-        3
-      ],
-      [
-        385,
-        5,
         2
       ]
     ],
     "4": [
       [
         58,
-        6,
+        5,
         3
       ],
       [
-        334,
-        7,
+        385,
+        6,
         3
       ]
     ],
     "5": [
       [
         58,
-        8,
+        7,
         3
       ],
       [
-        337,
-        9,
+        358,
+        8,
         3
       ]
     ],
     "6": [
       [
         58,
-        10,
-        3
-      ]
-    ],
-    "7": [
-      [
-        58,
-        11,
-        2
-      ],
-      [
-        361,
-        12,
+        9,
         2
       ]
     ],
     "8": [
       [
         58,
-        13,
-        2
+        10,
+        3
       ],
       [
-        313,
-        14,
-        3
+        337,
+        11,
+        2
       ]
     ]
   },
   "more_files": [
     "m1_1.bmp",
     "m1_2.bmp",
-    "m1_3.bmp",
     "m2_1.bmp",
     "m2_2.bmp",
-    "m2_3.bmp",
     "m3_1.bmp",
     "m3_2.bmp",
+    "m3_3.bmp",
     "m4_1.bmp",
     "m4_2.bmp",
-    "m4_3.bmp",
     "m5_1.bmp",
     "m5_2.bmp",
+    "m5_3.bmp",
     "m6_1.bmp",
     "m6_2.bmp",
     "m6_3.bmp",
@@ -123,23 +105,15 @@
     "m8_3.bmp",
     "m9_1.bmp",
     "m9_2.bmp",
-    "m9_3.bmp",
     "m10_1.bmp",
     "m10_2.bmp",
     "m10_3.bmp",
     "m11_1.bmp",
-    "m11_2.bmp",
-    "m12_1.bmp",
-    "m12_2.bmp",
-    "m13_1.bmp",
-    "m13_2.bmp",
-    "m14_1.bmp",
-    "m14_2.bmp",
-    "m14_3.bmp"
+    "m11_2.bmp"
   ],
-  "generated": "2026-12-24T03:44:58-08:00",
-  "next_wake_utc": "2026-12-24T13:00:00Z",
-  "generated_local": "Thu Dec 24, 3:44 am",
+  "generated": "2026-12-24T10:51:20-08:00",
+  "next_wake_utc": "2026-12-24T20:00:00Z",
+  "generated_local": "Thu Dec 24, 10:51 am",
   "utc_offset_hours": -8,
-  "next_wake_local": "Thu 5:00 am"
+  "next_wake_local": "Thu 12:00 pm"
 }
