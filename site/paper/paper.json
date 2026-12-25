@@ -1,6 +1,6 @@
 {
-  "id": "2026-12-25-afternoon",
-  "edition": "Afternoon",
+  "id": "2026-12-25-evening",
+  "edition": "Evening",
   "pages": 10,
   "sleep": "sleep.bmp",
   "sections": [
@@ -13,7 +13,7 @@
   "more": {
     "1": [
       [
-        381,
+        400,
         1,
         3
       ]
@@ -75,9 +75,9 @@
         2
       ],
       [
-        361,
+        337,
         11,
-        2
+        3
       ]
     ],
     "8": [
@@ -87,9 +87,14 @@
         3
       ],
       [
-        337,
+        286,
         13,
         3
+      ],
+      [
+        517,
+        14,
+        2
       ]
     ]
   },
@@ -122,16 +127,19 @@
     "m10_2.bmp",
     "m11_1.bmp",
     "m11_2.bmp",
+    "m11_3.bmp",
     "m12_1.bmp",
     "m12_2.bmp",
     "m12_3.bmp",
     "m13_1.bmp",
     "m13_2.bmp",
-    "m13_3.bmp"
+    "m13_3.bmp",
+    "m14_1.bmp",
+    "m14_2.bmp"
   ],
-  "generated": "2026-12-25T10:49:50-08:00",
-  "next_wake_utc": "2026-12-25T20:00:00Z",
-  "generated_local": "Fri Dec 25, 10:49 am",
+  "generated": "2026-12-25T15:37:14-08:00",
+  "next_wake_utc": "2026-12-26T01:00:00Z",
+  "generated_local": "Fri Dec 25, 3:37 pm",
   "utc_offset_hours": -8,
-  "next_wake_local": "Fri 12:00 pm"
+  "next_wake_local": "Fri 5:00 pm"
 }
