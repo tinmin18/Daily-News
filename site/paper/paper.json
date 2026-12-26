@@ -1,14 +1,14 @@
 {
-  "id": "2026-12-25-evening",
-  "edition": "Evening",
-  "pages": 10,
+  "id": "2026-12-26-morning",
+  "edition": "Morning",
+  "pages": 8,
   "sleep": "sleep.bmp",
   "sections": [
     1,
     2,
+    5,
     7,
-    9,
-    10
+    8
   ],
   "more": {
     "1": [
@@ -53,10 +53,10 @@
       [
         58,
         7,
-        3
+        2
       ],
       [
-        334,
+        337,
         8,
         3
       ]
@@ -66,34 +66,10 @@
         58,
         9,
         3
-      ]
-    ],
-    "7": [
+      ],
       [
-        58,
+        313,
         10,
-        2
-      ],
-      [
-        337,
-        11,
-        3
-      ]
-    ],
-    "8": [
-      [
-        58,
-        12,
-        3
-      ],
-      [
-        286,
-        13,
-        3
-      ],
-      [
-        517,
-        14,
         2
       ]
     ]
@@ -116,7 +92,6 @@
     "m6_2.bmp",
     "m7_1.bmp",
     "m7_2.bmp",
-    "m7_3.bmp",
     "m8_1.bmp",
     "m8_2.bmp",
     "m8_3.bmp",
@@ -124,22 +99,11 @@
     "m9_2.bmp",
     "m9_3.bmp",
     "m10_1.bmp",
-    "m10_2.bmp",
-    "m11_1.bmp",
-    "m11_2.bmp",
-    "m11_3.bmp",
-    "m12_1.bmp",
-    "m12_2.bmp",
-    "m12_3.bmp",
-    "m13_1.bmp",
-    "m13_2.bmp",
-    "m13_3.bmp",
-    "m14_1.bmp",
-    "m14_2.bmp"
+    "m10_2.bmp"
   ],
-  "generated": "2026-12-25T15:37:14-08:00",
-  "next_wake_utc": "2026-12-26T01:00:00Z",
-  "generated_local": "Fri Dec 25, 3:37 pm",
+  "generated": "2026-12-26T03:30:54-08:00",
+  "next_wake_utc": "2026-12-26T13:00:00Z",
+  "generated_local": "Sat Dec 26, 3:30 am",
   "utc_offset_hours": -8,
-  "next_wake_local": "Fri 5:00 pm"
+  "next_wake_local": "Sat 5:00 am"
 }
