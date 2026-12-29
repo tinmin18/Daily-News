@@ -1,6 +1,6 @@
 {
-  "id": "2026-12-28-morning",
-  "edition": "Morning",
+  "id": "2026-12-28-evening",
+  "edition": "Evening",
   "pages": 10,
   "sleep": "sleep.bmp",
   "sections": [
@@ -37,7 +37,7 @@
         2
       ],
       [
-        385,
+        286,
         5,
         3
       ]
@@ -49,16 +49,16 @@
         3
       ],
       [
-        361,
+        313,
         7,
-        1
+        2
       ]
     ],
     "5": [
       [
         58,
         8,
-        3
+        2
       ],
       [
         409,
@@ -80,7 +80,7 @@
         3
       ],
       [
-        361,
+        337,
         12,
         3
       ]
@@ -92,7 +92,7 @@
         3
       ],
       [
-        289,
+        313,
         14,
         3
       ]
@@ -117,9 +117,9 @@
     "m6_2.bmp",
     "m6_3.bmp",
     "m7_1.bmp",
+    "m7_2.bmp",
     "m8_1.bmp",
     "m8_2.bmp",
-    "m8_3.bmp",
     "m9_1.bmp",
     "m9_2.bmp",
     "m9_3.bmp",
@@ -139,9 +139,9 @@
     "m14_2.bmp",
     "m14_3.bmp"
   ],
-  "generated": "2026-12-28T03:47:32-08:00",
-  "next_wake_utc": "2026-12-28T13:00:00Z",
-  "generated_local": "Mon Dec 28, 3:47 am",
+  "generated": "2026-12-28T17:47:11-08:00",
+  "next_wake_utc": "2026-12-29T13:00:00Z",
+  "generated_local": "Mon Dec 28, 5:47 pm",
   "utc_offset_hours": -8,
-  "next_wake_local": "Mon 5:00 am"
+  "next_wake_local": "Tue 5:00 am"
 }
